@@ -26,6 +26,7 @@ build/
 # database
 *.db
 *.db-journal
+*.db.bak*
 *.sqlite
 *.sqlite3
 
