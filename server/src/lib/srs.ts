@@ -27,7 +27,7 @@ export function scheduleReview(
   now: Date = new Date(),
 ): SrsOutcome {
   const q = Math.max(0, Math.min(5, Math.round(quality)));
-  const easiness = normalize(state.easiness ?? DEFAULT_EASINESS);
+  const easiness = clampEasiness(state.easiness ?? DEFAULT_EASINESS);
   const repetitions = Math.max(0, state.repetitions ?? 0);
   const intervalDays = Math.max(0, state.intervalDays ?? 0);
 

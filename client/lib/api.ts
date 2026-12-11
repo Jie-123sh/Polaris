@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 // 真机调试时把 EXPO_PUBLIC_API_URL 改成电脑的局域网 IP，例如 http://192.168.1.10:4000/api
@@ -5,26 +6,63 @@ import * as SecureStore from 'expo-secure-store';
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000/api';
 
 const TOKEN_KEY = 'cs385.token';
+const isWeb = Platform.OS === 'web';
 let cachedToken: string | null = null;
+
+// Web 上没有 SecureStore，退回 localStorage；iOS / Android 仍走 Keychain / Keystore
+async function readRaw(): Promise<string> {
+  if (isWeb) {
+    try {
+      return globalThis.localStorage?.getItem(TOKEN_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  }
+  try {
+    return (await SecureStore.getItemAsync(TOKEN_KEY)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+async function writeRaw(value: string): Promise<void> {
+  if (isWeb) {
+    try {
+      globalThis.localStorage?.setItem(TOKEN_KEY, value);
+    } catch {
+      /* 隐私模式下写入失败，忽略即可 */
+    }
+    return;
+  }
+  await SecureStore.setItemAsync(TOKEN_KEY, value);
+}
+
+async function deleteRaw(): Promise<void> {
+  if (isWeb) {
+    try {
+      globalThis.localStorage?.removeItem(TOKEN_KEY);
+    } catch {
+      /* 忽略 */
+    }
+    return;
+  }
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
 
 export async function loadToken(): Promise<string | null> {
   if (cachedToken !== null) return cachedToken || null;
-  try {
-    cachedToken = (await SecureStore.getItemAsync(TOKEN_KEY)) ?? '';
-  } catch {
-    cachedToken = '';
-  }
+  cachedToken = await readRaw();
   return cachedToken || null;
 }
 
 export async function saveToken(token: string): Promise<void> {
   cachedToken = token;
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  await writeRaw(token);
 }
 
 export async function clearToken(): Promise<void> {
   cachedToken = '';
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  await deleteRaw();
 }
 
 export class ApiError extends Error {
