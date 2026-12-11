@@ -194,7 +194,7 @@ export default function SettingsScreen() {
         <Text style={styles.groupLabel}>关于</Text>
         <View style={styles.item}>
           <Text style={styles.itemLabel}>版本</Text>
-          <Text style={styles.itemValue}>Qraft 0.1.0</Text>
+          <Text style={styles.itemValue}>Polaris 0.1.0</Text>
         </View>
         <View style={styles.item}>
           <Text style={styles.itemLabel}>技术栈</Text>
@@ -202,7 +202,7 @@ export default function SettingsScreen() {
         </View>
         <Pressable
           style={styles.item}
-          onPress={() => Linking.openURL('https://github.com/Jie-123sh/Qraft')}
+          onPress={() => Linking.openURL('https://github.com/Jie-123sh/Polaris')}
         >
           <Text style={styles.itemLabel}>源码仓库</Text>
           <Text style={styles.itemValue}>GitHub ›</Text>

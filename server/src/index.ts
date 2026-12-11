@@ -8,6 +8,7 @@ import { cardsRouter } from './routes/cards';
 import { communityRouter } from './routes/community';
 import { decksRouter } from './routes/decks';
 import { documentsRouter } from './routes/documents';
+import { libraryRouter } from './routes/library';
 import { outlineRouter } from './routes/outline';
 import { reviewRouter } from './routes/review';
 import { searchRouter } from './routes/search';
@@ -36,6 +37,7 @@ export function createApp() {
   app.use('/api/community', communityRouter);
   app.use('/api/search', searchRouter);
   app.use('/api/documents', documentsRouter);
+  app.use('/api/library', libraryRouter);
   app.use('/api/stats', statsRouter);
 
   app.use(notFound);

@@ -1,37 +1,25 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, CardBox, Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
+import { Button, Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { exportMarkdown, outlineToMarkdown } from '../../lib/doc';
-import type { DeckSummary } from '../../lib/types';
+import type { Library, LibraryDoc } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
-interface Outline {
-  title: string;
-  sections: { heading: string; points: string[] }[];
-  provider: 'ai' | 'fallback';
-}
-
-export default function OutlineScreen() {
+// 我的库：按科目归档的提纲集合。每篇带自己的练习数据，才叫「专门」
+export default function LibraryScreen() {
   const router = useRouter();
-  const [decks, setDecks] = useState<DeckSummary[]>([]);
-  const [deckId, setDeckId] = useState<string | null>(null);
-  const [outline, setOutline] = useState<Outline | null>(null);
+  const [library, setLibrary] = useState<Library | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedId, setSavedId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const res = await api.get<{ decks: DeckSummary[] }>('/decks');
-      setDecks(res.decks);
-      setDeckId((current) => current ?? res.decks[0]?.id ?? null);
+      const res = await api.get<Library>('/library');
+      setLibrary(res);
+      setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载卡组失败');
+      setError(e instanceof Error ? e.message : '加载库失败');
     } finally {
       setLoading(false);
     }
@@ -43,63 +31,6 @@ export default function OutlineScreen() {
     }, [load]),
   );
 
-  const selectedDeck = decks.find((d) => d.id === deckId) ?? null;
-
-  const markdown = useMemo(
-    () =>
-      outline
-        ? outlineToMarkdown(outline, { deckTitle: selectedDeck?.title })
-        : '',
-    [outline, selectedDeck?.title],
-  );
-
-  const generate = async () => {
-    if (!deckId) return;
-    setBusy(true);
-    setError(null);
-    setOutline(null);
-    setSavedId(null);
-    setNotice(null);
-    try {
-      const res = await api.post<Outline>('/outline', { deckId });
-      setOutline(res);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '生成提纲失败');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const save = async () => {
-    if (!outline) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await api.post<{ document: { id: string } }>('/documents', {
-        title: outline.title,
-        content: markdown,
-        kind: 'outline',
-        deckId: deckId ?? undefined,
-      });
-      setSavedId(res.document.id);
-      setNotice('已存进「文档」，可以随时回看或导出');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const exportNow = async () => {
-    if (!outline) return;
-    try {
-      const how = await exportMarkdown(outline.title, markdown);
-      setNotice(how === 'downloaded' ? '已下载 .md 文件' : '已打开系统分享');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '导出失败');
-    }
-  };
-
   if (loading) {
     return (
       <Screen>
@@ -108,114 +39,93 @@ export default function OutlineScreen() {
     );
   }
 
+  const summary = library?.summary;
+  const subjects = library?.subjects ?? [];
+
   return (
     <Screen>
-      <PageHeader title="提纲" subtitle="挑一个卡组，把材料捋成「章节 → 要点」" />
+      <PageHeader
+        title="我的库"
+        subtitle={
+          summary && summary.documents > 0
+            ? `${summary.documents} 篇提纲 · ${summary.subjects} 个科目${summary.avgAccuracy === null ? '' : ` · 平均 ${summary.avgAccuracy}%`}`
+            : '你自己的提纲都存在这里，复习方向从这里算'
+        }
+      />
+
+      <Button label="新建提纲" onPress={() => router.push('/library/new')} style={{ marginBottom: spacing.lg }} />
+
       <ErrorText message={error} />
 
-      {decks.length === 0 ? (
-        <Empty title="还没有材料" hint="先在首页建一个卡组，提纲要基于卡组的原文生成" />
+      {subjects.length === 0 ? (
+        <Empty title="库还是空的" hint="贴一段课件或笔记，生成第一篇提纲，之后每次打开都会告诉你该复习哪一节" />
       ) : (
-        <>
-          <View style={styles.toolRow}>
-            <Pressable style={styles.docLink} onPress={() => router.push('/documents')}>
-              <Text style={styles.docLinkText}>我的文档</Text>
-            </Pressable>
-          </View>
-
-          <Text style={styles.label}>选卡组</Text>
-          <View style={styles.chips}>
-            {decks.map((deck) => (
-              <Pressable
-                key={deck.id}
-                onPress={() => {
-                  setDeckId(deck.id);
-                  setOutline(null);
-                  setSavedId(null);
-                  setNotice(null);
-                }}
-                style={[styles.chip, deckId === deck.id && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, deckId === deck.id && styles.chipTextActive]} numberOfLines={1}>
-                  {deck.title}
-                </Text>
-              </Pressable>
+        subjects.map((group) => (
+          <View key={group.name} style={styles.group}>
+            <View style={styles.groupHead}>
+              <Text style={styles.groupName}>{group.name}</Text>
+              <Text style={styles.groupMeta}>
+                {group.count} 篇{group.dueCards > 0 ? ` · ${group.dueCards} 张到期` : ''}
+              </Text>
+            </View>
+            {group.documents.map((doc) => (
+              <DocRow key={doc.id} doc={doc} onPress={() => router.push(`/documents/${doc.id}`)} />
             ))}
           </View>
-
-          <Button label={busy ? '正在归纳…' : '生成提纲'} onPress={generate} loading={busy} />
-
-          {outline ? (
-            <View style={{ marginTop: spacing.xl }}>
-              <Text style={styles.outlineTitle}>{outline.title}</Text>
-              {outline.provider === 'fallback' ? (
-                <Text style={styles.hint}>当前没有配 AI，这里按句子顺序抽的要点。配好 key 后会归纳成真正的结构。</Text>
-              ) : null}
-
-              <View style={styles.actionRow}>
-                <Button
-                  label={savedId ? '已保存' : '保存为文档'}
-                  onPress={savedId ? () => router.push(`/documents/${savedId}`) : save}
-                  variant={savedId ? 'ghost' : 'primary'}
-                  loading={saving}
-                  disabled={Boolean(savedId)}
-                  style={{ flex: 1 }}
-                />
-                <Button label="导出 .md" onPress={exportNow} variant="ghost" style={{ flex: 1 }} />
-              </View>
-
-              {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-
-              {outline.sections.map((section, index) => (
-                <CardBox key={index}>
-                  <Text style={styles.heading}>{section.heading}</Text>
-                  {section.points.map((point, i) => (
-                    <View key={i} style={styles.pointRow}>
-                      <View style={styles.dot} />
-                      <Text style={styles.pointText}>{point}</Text>
-                    </View>
-                  ))}
-                </CardBox>
-              ))}
-            </View>
-          ) : null}
-        </>
+        ))
       )}
+
+      <Pressable style={styles.allLink} onPress={() => router.push('/documents')}>
+        <Text style={styles.allLinkText}>全部文档（含检索记录）›</Text>
+      </Pressable>
     </Screen>
   );
 }
 
+function DocRow({ doc, onPress }: { doc: LibraryDoc; onPress: () => void }) {
+  const mastery = doc.mastery;
+  return (
+    <Pressable style={({ pressed }) => [styles.docCard, pressed && { opacity: 0.85 }]} onPress={onPress}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.docTitle} numberOfLines={1}>
+          {doc.title}
+        </Text>
+        <Text style={styles.docMeta}>
+          {doc.charCount} 字 · {doc.cardCount > 0 ? `${doc.cardCount} 道题` : '未出题'}
+          {doc.accuracy !== null ? ` · 正确率 ${doc.accuracy}%` : ''}
+          {doc.dueCards > 0 ? ` · ${doc.dueCards} 张到期` : ''}
+        </Text>
+        {mastery !== null ? (
+          <View style={styles.bar}>
+            <View style={[styles.barFill, { width: `${mastery}%` }]} />
+          </View>
+        ) : null}
+      </View>
+      <Text style={styles.docArrow}>›</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  toolRow: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: spacing.sm },
-  docLink: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
+  group: { marginBottom: spacing.xl },
+  groupHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.sm },
+  groupName: { fontSize: fontSize.body, fontWeight: '700', color: colors.text },
+  groupMeta: { fontSize: fontSize.caption, color: colors.textMuted },
+  docCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
   },
-  docLinkText: { fontSize: fontSize.caption, fontWeight: '600', color: colors.textMuted },
-  label: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
-  chip: {
-    maxWidth: '100%',
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  chipText: { fontSize: fontSize.caption, color: colors.textMuted, fontWeight: '600' },
-  chipTextActive: { color: colors.primary },
-  outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
-  actionRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.sm },
-  notice: { fontSize: fontSize.caption, color: colors.primary, marginBottom: spacing.md },
-  heading: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
-  pointRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary, marginTop: 8 },
-  pointText: { flex: 1, fontSize: fontSize.body, color: colors.textMuted, lineHeight: 21 },
-  hint: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 18 },
+  docTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.text },
+  docMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
+  bar: { height: 4, borderRadius: 2, backgroundColor: colors.primarySoft, marginTop: spacing.sm, overflow: 'hidden' },
+  barFill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
+  docArrow: { color: colors.textMuted, fontSize: 22, fontWeight: '300', marginLeft: spacing.sm },
+  allLink: { alignItems: 'center', paddingVertical: spacing.lg },
+  allLinkText: { fontSize: fontSize.caption, color: colors.textMuted },
 });

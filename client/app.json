@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Qraft",
-    "slug": "qraft",
+    "name": "Polaris",
+    "slug": "polaris",
     "scheme": "cs385",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -14,10 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ie.maynooth.cs385.qraft"
+      "bundleIdentifier": "ie.maynooth.cs385.polaris"
     },
     "android": {
-      "package": "ie.maynooth.cs385.qraft"
+      "package": "ie.maynooth.cs385.polaris"
     },
     "web": {
       "bundler": "metro"

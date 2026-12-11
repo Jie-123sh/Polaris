@@ -137,6 +137,7 @@ export interface DocumentSummary {
   id: string;
   title: string;
   kind: 'outline' | 'search';
+  subject: string | null;
   preview: string;
   charCount: number;
   createdAt: string;
@@ -148,8 +149,74 @@ export interface DocumentDetail {
   id: string;
   title: string;
   kind: 'outline' | 'search';
+  subject: string | null;
   content: string;
   createdAt: string;
   updatedAt: string;
   deck: { id: string; title: string } | null;
+}
+
+/** 个人提纲库：库里每篇都带自己的练习数据 */
+export interface LibraryDoc {
+  id: string;
+  title: string;
+  kind: 'outline' | 'search';
+  subject: string | null;
+  charCount: number;
+  updatedAt: string;
+  deckId: string | null;
+  cardCount: number;
+  dueCards: number;
+  attemptCount: number;
+  accuracy: number | null;
+  lastPracticedAt: string | null;
+  daysSince: number | null;
+  mastery: number | null;
+}
+
+export interface LibrarySubject {
+  name: string;
+  count: number;
+  dueCards: number;
+  documents: LibraryDoc[];
+}
+
+export interface Library {
+  subjects: LibrarySubject[];
+  summary: {
+    documents: number;
+    subjects: number;
+    practiced: number;
+    dueCards: number;
+    untested: number;
+    avgAccuracy: number | null;
+  };
+}
+
+/** 复习方向：按本人数据算出来的「今天该看什么」，具体到错在哪、哪几节 */
+export interface FocusItem {
+  documentId: string;
+  title: string;
+  subject: string | null;
+  reason: string;
+  short: string;
+  action: 'read' | 'practice';
+  priority: number;
+  mastery: number | null;
+  accuracy: number | null;
+  dueCards: number;
+  cardCount: number;
+  daysSince: number | null;
+  sections: string[];
+  weakPoints: string[];
+}
+
+export interface FocusPlan {
+  headline: string;
+  items: FocusItem[];
+  summary: {
+    documents: number;
+    dueCards: number;
+    untested: number;
+  };
 }

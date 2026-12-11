@@ -141,6 +141,7 @@ model Document {
   userId    String
   deckId    String?
   kind      String // "outline" 提纲 | "search" 检索问答
+  subject   String? // 科目/课程名，个人提纲库的归档维度
   title     String
   content   String // Markdown 正文，导出时原样写成 .md
   createdAt DateTime @default(now())
@@ -149,5 +150,6 @@ model Document {
   deck      Deck?    @relation(fields: [deckId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([userId, subject])
   @@index([deckId])
 }

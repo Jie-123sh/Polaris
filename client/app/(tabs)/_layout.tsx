@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { colors, fontSize } from '../../theme';
 
 // 底部四个主入口；拍照解题与设置放在首页右上角（见 components/ui 的 TopActions）
-const ICONS: Record<string, string> = { index: '🏠', outline: '📑', wrong: '📕', community: '💬' };
+const ICONS: Record<string, string> = { index: '🏠', outline: '📚', wrong: '📕', community: '💬' };
 
 export default function TabsLayout() {
   return (
@@ -26,7 +26,7 @@ export default function TabsLayout() {
       })}
     >
       <Tabs.Screen name="index" options={{ title: '首页' }} />
-      <Tabs.Screen name="outline" options={{ title: '提纲' }} />
+      <Tabs.Screen name="outline" options={{ title: '我的库' }} />
       <Tabs.Screen name="wrong" options={{ title: '错题' }} />
       <Tabs.Screen name="community" options={{ title: '社区' }} />
     </Tabs>

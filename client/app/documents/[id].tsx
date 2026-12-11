@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import { exportMarkdown } from '../../lib/doc';
@@ -13,7 +13,10 @@ export default function DocumentDetailScreen() {
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [practiceBusy, setPracticeBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [subject, setSubject] = useState('');
+  const [subjectBusy, setSubjectBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,6 +25,7 @@ export default function DocumentDetailScreen() {
     try {
       const res = await api.get<{ document: DocumentDetail }>(`/documents/${id}`);
       setDoc(res.document);
+      setSubject(res.document.subject ?? '');
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
@@ -33,6 +37,39 @@ export default function DocumentDetailScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 从这篇提纲出题：已经有卡就复用同一个卡组，练习记录不会散落在多处
+  const practice = async () => {
+    if (!doc) return;
+    setPracticeBusy(true);
+    setError(null);
+    try {
+      const res = await api.post<{ deckId: string; created: boolean; cardCount: number }>(
+        `/documents/${doc.id}/practice`,
+        { count: 10 },
+      );
+      router.push(`/deck/${res.deckId}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '出题失败');
+    } finally {
+      setPracticeBusy(false);
+    }
+  };
+
+  const saveSubject = async () => {
+    if (!doc) return;
+    setSubjectBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/documents/${doc.id}`, { subject: subject.trim() || null });
+      setDoc({ ...doc, subject: subject.trim() || null });
+      setNotice('科目已更新，库里会按它分组');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      setSubjectBusy(false);
+    }
+  };
 
   const exportNow = async () => {
     if (!doc) return;
@@ -85,6 +122,24 @@ export default function DocumentDetailScreen() {
           </Text>
         </View>
         <Text style={styles.meta}>{doc.deck ? `${doc.deck.title} · ` : ''}{doc.content.length} 字</Text>
+      </View>
+
+      <Button
+        label={doc.deck ? '继续练这篇' : '从这篇出十道题'}
+        onPress={practice}
+        loading={practiceBusy}
+        style={{ marginBottom: spacing.md }}
+      />
+
+      <View style={styles.subjectRow}>
+        <TextInput
+          value={subject}
+          onChangeText={setSubject}
+          placeholder="归属科目，如 CS385"
+          placeholderTextColor={colors.textMuted}
+          style={styles.subjectInput}
+        />
+        <Button label="保存科目" variant="ghost" onPress={saveSubject} loading={subjectBusy} style={styles.subjectButton} />
       </View>
 
       <View style={styles.actionRow}>
@@ -167,6 +222,19 @@ const styles = StyleSheet.create({
   tagSearch: { backgroundColor: colors.successSoft },
   tagText: { fontSize: 10, fontWeight: '700' },
   meta: { fontSize: fontSize.caption, color: colors.textMuted },
+  subjectRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  subjectInput: {
+    flex: 1,
+    height: 40,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.md,
+    fontSize: fontSize.caption,
+    color: colors.text,
+  },
+  subjectButton: { height: 40, paddingHorizontal: spacing.lg },
   actionRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   warn: { fontSize: fontSize.caption, color: colors.danger, marginBottom: spacing.md },
   notice: { fontSize: fontSize.caption, color: colors.primary, marginBottom: spacing.md },
