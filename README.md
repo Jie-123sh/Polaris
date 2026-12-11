@@ -7,12 +7,14 @@ Maynooth International Engineering College · 2026-27 Semester 1
 |---|---|
 | Author | SHIHAN JIE (GitHub: [@Jie-123sh](https://github.com/Jie-123sh)) |
 | 学号 | 【待补】 |
-| 提交形式 | 个人 / 小组【待补】 |
-| 当前状态 | 仓库骨架已建立，应用主题待定 |
+| 提交形式 | 小组（3 人）· team【待补】 |
+| 当前状态 | 主题已定，方案与分工见 `docs/team-plan.md` |
 
 ## 项目简介
 
-【待补 —— 一句话说明这个 App 解决什么问题、给谁用】
+把课件、笔记、讲义粘进去，自动生成选择题和填空题；答错的题进错题本，按遗忘曲线重新出现，直到记住为止。
+
+目标用户是考前复习的大学生：看笔记会产生「我记住了」的错觉，做题才能暴露漏洞。同类产品有 Quizlet、Knowt、RemNote，本项目的取舍是只做「一段文字 → 一套题」这一条链路，不做卡组市场、社区和社交。
 
 ## 技术栈
 
@@ -58,4 +60,4 @@ CS385-final-project/
 
 ## 课程要求对照
 
-评分细则见 [`docs/rubric-checklist.md`](docs/rubric-checklist.md)，报告结构见 [`docs/report-outline.md`](docs/report-outline.md)。
+评分细则见 [`docs/rubric-checklist.md`](docs/rubric-checklist.md)，报告结构见 [`docs/report-outline.md`](docs/report-outline.md)，完整方案与三人分工见 [`docs/team-plan.md`](docs/team-plan.md)。
