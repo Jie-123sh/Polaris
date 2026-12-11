@@ -1,8 +1,9 @@
 # 项目大纲与三人分工
 
 课程：CS385FZ Mobile Application Development · 2026-27 S1
+组号：14
 选题：个人提纲库 → 每人复习方向（Polaris）
-版本：v2（2026-12-11）
+版本：v3（2026-12-11）
 
 ---
 
@@ -10,202 +11,240 @@
 
 每个人把自己的课件、笔记整理成提纲，存进属于自己的提纲库；App 盯着这个人的库——哪一节错得多、哪篇很久没碰、哪些卡今天到期——算出他今天该复习什么，具体到「哪一篇、哪一节、为什么」。
 
-对标产品：Quizlet、Knowt、RemNote、Anki。差异点在于**它们回答「给你什么题」，Polaris 回答「你今天该看哪儿」**：题只是量掌握程度的尺子，首页第一屏是方向而不是题库。
+对标产品：Quizlet、Knowt、RemNote、Anki。差异在于**它们回答「给你什么题」，Polaris 回答「你今天该看哪儿」**。题只是量掌握度的尺子，首页第一屏是方向而不是题库。
 
 ---
 
-## 2. 目标用户与场景
+## 2. 现在到哪一步了
 
-| 用户 | 场景 | 痛点 |
+这一节是分工的前提，所以放最前。
+
+### 2.1 已经做完的
+
+| 模块 | 状态 | 证据 |
 |---|---|---|
-| 大学生（主要） | 考前把 Lecture 笔记变成自测题 | 手抄题太慢，看笔记会产生「我记住了」的错觉 |
-| 语言学习者 | 一段英文文章 → 单词填空 | 找不到现成题库 |
-| 备考者 | 讲义 PDF 复制文字 → 反复练错题 | 错题散落各处 |
+| 数据库 | 9 张表，Prisma 迁移已落库 | `server/prisma/schema.prisma` |
+| 后端 | 36 个 REST 接口，zod 校验，统一错误格式 | `server/src/routes/` 13 个路由文件 |
+| 前端 | 21 个页面，Expo Router 文件路由 | `client/app/` |
+| SM-2 排期 | 纯函数 + 10 个 Vitest 用例 | `server/src/lib/srs.ts` |
+| AI 层 | OpenAI 兼容调用、vision、提纲、检索，无 key 自动降级 | `server/src/services/ai/` |
+| 复习方向引擎 | 按个人数据排序，输出理由、薄弱点、小节名 | `server/src/routes/library.ts` |
+| 类型检查 | 前后端 `tsc --noEmit` 均 0 报错 | — |
+| 本地跑通 | Expo Web `:8081`、API `:4000`，全流程可走 | 演示账号 `demo@mu.ie` |
+| 文档 | README、设计文档、进度报告中英两版 | `README.md`、`Design_Plan.md`、`03_Submission/` |
 
-核心价值：从「读」变成「测」。读是被动输入，测才能暴露漏洞。
+### 2.2 还没做完的（分工就分这些）
+
+| 编号 | 缺口 | 影响 | 负责人 |
+|---|---|---|---|
+| G1 | `AI_API_KEY` 为空，跑的是规则降级，生成的题目质量不够 | 演示与报告里的题目要手改，不可持续 | A |
+| G2 | 没有界面截图与演示视频 | README、报告、评分点都缺 | B |
+| G3 | 没有 Final Report | 占分最重的一项 | C |
+| G4 | 没有与竞品的对比评估，也没有用户测试 | Evaluation 一节无数据 | C |
+| G5 | 未打包成可安装 APK | 交付物清单要求 | A |
+| G6 | 真实截止日期与提交文件名规则未确认 | 影响排期与命名 | 三人共同 |
 
 ---
 
 ## 3. 功能范围
 
-### 3.1 MVP（必须做完，直接对应 25 分功能分）
+### 3.1 已交付（对应功能分）
 
-| 编号 | 功能 | 验收标准 |
+| 编号 | 功能 | 实现要点 |
 |---|---|---|
-| F1 | 邮箱注册 / 登录 | 密码 bcrypt 存储，返回 JWT，token 失效有提示 |
-| F2 | 粘贴文本建卡组 | 支持中英文，文本 50-20000 字符，服务端校验长度 |
-| F3 | AI 生成题目 | 一次生成 5-20 题，题目类型含选择题与填空题，返回结构化 JSON |
-| F4 | 答题 | 逐题作答，即时反馈对错，显示解析 |
-| F5 | 成绩页 | 显示得分、用时、错题清单 |
-| F6 | 错题本 | 按卡组聚合错题，可单独重练 |
-| F7 | 间隔重复复习 | 到期卡片进入「今日待复习」，答对间隔延长，答错重置 |
-| F8 | 卡组管理 | 列表、详情、删除、查看已有题目 |
-| F9 | 题目手动编辑 | AI 生成的题可改题干/答案/解析，或删掉重生成（AI 质量兜底） |
+| F1 | 邮箱注册 / 登录 | bcrypt 存储，JWT 7 天，token 失效回登录页 |
+| F2 | 建提纲 | 标题、科目、材料三段；材料 50-20000 字符服务端校验 |
+| F3 | 提纲入库并按科目分组 | `documents` 表带 `subject`，我的库按科目分栏 |
+| F4 | 从提纲出题 | 一篇提纲养一个卡组，已有则复用，练习记录不分散 |
+| F5 | 答题与判分 | 逐题即时对错，选择题与填空题两类 |
+| F6 | 成绩页 | 正确率、逐题结果、下次复习时间 |
+| F7 | 错题本 | 答错自动收录，累计次数，可标记已掌握 |
+| F8 | 间隔重复 | SM-2 简化版，到期卡进复习队列 |
+| F9 | 复习方向 | 首页第一屏，按个人数据排序并给理由 |
+| F10 | 掌握度 | 正确率扣掉到期未复习的折扣 |
+| F11 | 拍照解题 | 图片上传，OCR 兜底，可分步讲解并存成卡 |
+| F12 | AI 检索 | 在自己的材料里检索，命中带出处编号 |
+| F13 | 文档导出 | 提纲与检索结果导成 Markdown |
+| F14 | 社区问答 | 发帖、回答、提问者采纳，服务端校验归属 |
+| F15 | 个人信息与设置 | 昵称、密码、清空错题、注销账号 |
 
-### 3.2 加分项（时间够再做，对应 15 分完整性）
+### 3.2 时间够才补的
 
-- 学习统计（连续天数、正确率趋势）
-- 题目难度标记（答错 2 次自动标为「难」）
-- 卡组导出为 Markdown / 分享文本
+- 社区分页、编辑、举报
+- 头像上传
 - 深色模式
 
-### 3.3 明确不做（写进报告，说明 scope 边界）
+### 3.3 明确不做（报告里写清边界）
 
-- 不做 PDF / 图片上传与 OCR（纯文本粘贴，规避解析链路风险）
-- 不做社交、排行榜、卡组市场
-- 不做离线缓存与冲突合并
 - 不做第三方登录（Google / Apple）
-- 不做推送通知（提醒功能只在 App 内显示待复习数）
+- 不做推送通知，待复习数只在 App 内显示
+- 不做离线缓存与多端冲突合并
+- 不做卡组市场与排行榜
 
 ---
 
 ## 4. 技术架构
 
 ```
-┌─────────────────────────────┐
-│  Expo App (React Native)    │
-│  expo-router · TypeScript   │
-│  SecureStore 存 JWT         │
-└──────────────┬──────────────┘
-               │ HTTPS / JSON
-┌──────────────▼──────────────┐
-│  Express API (TypeScript)   │
-│  JWT 中间件 · zod 校验       │
-│  ├─ routes/   路由层         │
-│  ├─ services/ 业务逻辑       │
-│  └─ lib/srs   间隔重复算法    │
-└───────┬──────────────┬──────┘
-        │              │
-┌───────▼──────┐  ┌────▼─────────────────┐
-│ SQLite       │  │ AI Provider          │
-│ via Prisma   │  │ OpenAI 兼容协议       │
-│ 6 张表        │  │ 无 key 时降级规则生成  │
-└──────────────┘  └──────────────────────┘
+┌──────────────────────────────┐
+│  Expo App (React Native 0.81)│
+│  expo-router · TypeScript    │
+│  Web 用 localStorage 存 token│
+└───────────────┬──────────────┘
+                │ JSON / Bearer
+┌───────────────▼──────────────┐
+│  Express 4 (TypeScript)      │
+│  JWT 中间件 · zod 校验        │
+│  ├─ routes/    12 个路由文件  │
+│  ├─ services/ai/  provider    │
+│  └─ lib/srs.ts  SM-2 纯函数   │
+└────┬───────────────┬─────────┘
+     │               │
+┌────▼───────┐  ┌────▼──────────────────┐
+│ SQLite     │  │ AI Provider           │
+│ via Prisma │  │ OpenAI 兼容（DeepSeek）│
+│ 9 张表      │  │ 无 key 降级规则生成     │
+└────────────┘  └───────────────────────┘
 ```
 
 选型理由（报告里要写）：
 
-- **Expo Router** 文件式路由，页面多了不用手写 navigator，报告里的导航图能与目录结构一一对应
-- **SQLite + Prisma** 零配置、单文件，评审 clone 下来不用装数据库；schema 能直接画 ER 图
-- **OpenAI 兼容协议** 换供应商只改环境变量，不锁死某一家
-- **降级生成器** 没有 API key 也能跑通全流程，避免演示当天网络或额度出问题
+- **Expo Router** 文件式路由，导航图与目录结构一一对应，写报告时不用另画
+- **SQLite + Prisma** 单文件零配置，评审 clone 下来不用装数据库，schema 可直接画 ER 图
+- **OpenAI 兼容协议** 换供应商只改环境变量，不锁死一家
+- **降级生成器** 没有 key 也能跑通全流程，避免演示当天网络或额度出问题
+- **纯函数放 `lib/`** SM-2 与复习方向打分不碰数据库，可直接单测
 
 ---
 
 ## 5. 数据模型
 
-| 表 | 字段 | 说明 |
-|---|---|---|
-| `users` | id, email, password_hash, nickname, created_at | 邮箱唯一索引 |
-| `decks` | id, user_id, title, source_text, created_at, updated_at | source_text 存原始粘贴文本，便于重新生成 |
-| `cards` | id, deck_id, type, prompt, options, answer, explanation, easiness, interval_days, repetitions, due_at, last_reviewed_at | type ∈ {mc, blank}；options 存 JSON 数组；后四个字段是 SM-2 状态 |
-| `attempts` | id, user_id, deck_id, score, total, started_at, finished_at | 一次练习一条 |
-| `answers` | id, attempt_id, card_id, given, is_correct, created_at | 逐题作答明细，成绩页与解析用它 |
-| `wrong_items` | id, user_id, card_id, wrong_count, last_wrong_at, resolved | 错题本，同一题累计错误次数 |
+9 张表，均带 `userId` 或经关联表间接归属，越权访问返回 404。
 
-ER 关系：users 1-N decks 1-N cards；attempts N-1 users、N-1 decks；answers N-1 attempts、N-1 cards；wrong_items N-1 users、N-1 cards。
+| 表 | 关键字段 | 说明 |
+|---|---|---|
+| `users` | email, passwordHash, nickname | 邮箱唯一索引 |
+| `decks` | userId, title, sourceText | 一个提纲对应一个卡组（可空） |
+| `cards` | deckId, type, prompt, options, answer, explanation, easiness, intervalDays, repetitions, dueAt | type ∈ {mc, blank}；后四个是 SM-2 状态 |
+| `attempts` | userId, deckId, score, total | 一次练习一条 |
+| `answers` | attemptId, cardId, given, isCorrect | 逐题明细，成绩页与解析用它 |
+| `wrongItems` | userId, cardId, wrongCount, resolved | 错题本，同题累计次数 |
+| `documents` | userId, deckId, kind, title, subject, content | 提纲与检索结果，content 是 Markdown |
+| `questions` | userId, title, body | 社区提问 |
+| `questionAnswers` | questionId, userId, body, isAccepted | 社区回答，采纳唯一 |
 
 ---
 
-## 6. API 契约
+## 6. API 一览
 
 统一前缀 `/api`，除注册登录外都要 `Authorization: Bearer <token>`。错误统一 `{ error: { code, message } }`。
 
-| 方法 | 路径 | 入参 | 出参 | 负责 |
-|---|---|---|---|---|
-| POST | `/auth/register` | email, password, nickname | token, user | 后端 |
-| POST | `/auth/login` | email, password | token, user | 后端 |
-| GET | `/auth/me` | — | user | 后端 |
-| GET | `/decks` | — | deck 列表（含卡片数、待复习数） | 后端 |
-| POST | `/decks` | title, sourceText, count, types[] | deck + 生成的 cards | 后端 + AI |
-| GET | `/decks/:id` | — | deck + cards | 后端 |
-| DELETE | `/decks/:id` | — | 204 | 后端 |
-| POST | `/decks/:id/generate` | count, types[] | 新增 cards | 后端 + AI |
-| PATCH | `/cards/:id` | prompt, options, answer, explanation | card | 后端 |
-| DELETE | `/cards/:id` | — | 204 | 后端 |
-| POST | `/attempts` | deckId, answers[{cardId, given}] | 成绩 + 逐题结果 + 更新后的 due | 后端 |
-| GET | `/review/queue` | limit | 到期卡片（跨卡组） | 后端 |
-| GET | `/wrong-items` | deckId? | 错题列表 | 后端 |
-| POST | `/wrong-items/:id/resolve` | — | 204 | 后端 |
-
-共 14 个端点，其中 3 个是硬性要求，其余支撑功能完整度。
+| 模块 | 数量 | 代表端点 |
+|---|---|---|
+| 认证 | 6 | `POST /auth/register`、`/login`、`PATCH /auth/profile`、`POST /auth/password`、`DELETE /auth/account` |
+| 卡组 | 5 | `GET/POST /decks`、`GET/DELETE /decks/:id`、`POST /decks/:id/generate` |
+| 卡片 | 2 | `PATCH/DELETE /cards/:id` |
+| 交卷 | 1 | `POST /attempts` |
+| 复习队列 | 1 | `GET /review/queue` |
+| 错题 | 3 | `GET /wrong-items`、`POST /wrong-items/:id/resolve`、`/resolve-all` |
+| 统计 | 1 | `GET /stats` |
+| AI | 3 | `POST /solve`、`POST /outline`、`POST /search` |
+| 文档 | 6 | `GET/POST /documents`、`GET/PATCH/DELETE /documents/:id`、`POST /documents/:id/practice` |
+| 个人库 | 2 | `GET /library`、`GET /library/focus` |
+| 社区 | 6 | `GET/POST /community/questions`、`GET /community/questions/:id`、`POST .../answers`、`POST .../accept`、`DELETE /community/questions/:id` |
+| **合计** | **36** | — |
 
 ---
 
-## 7. 页面清单与导航
+## 7. 页面清单
 
-| # | 页面 | 路由 | 内容 |
-|---|---|---|---|
-| 1 | 登录 | `/login` | 邮箱 + 密码，错误提示，跳注册 |
-| 2 | 注册 | `/register` | 邮箱 + 密码 + 昵称，客户端校验 |
-| 3 | 卡组列表（首页） | `/` | 卡组卡片、待复习数徽标、新建按钮 |
-| 4 | 新建卡组 | `/deck/new` | 标题输入、大文本框、题量与题型选择、生成中状态 |
-| 5 | 卡组详情 | `/deck/[id]` | 题目列表、开始练习、重新生成、删除 |
-| 6 | 答题 | `/quiz/[deckId]` | 进度条、题干、选项、即时对错、解析 |
-| 7 | 成绩页 | `/quiz/[deckId]/result` | 得分环、用时、错题清单、再来一次 |
-| 8 | 错题本 | `/wrong` | 按卡组分组，点击重练 |
-| 9 | 复习队列 | `/review` | 到期卡片，一张张过 |
-| 10 | 我的 | `/profile` | 昵称、学习统计、退出登录 |
+底部四个 Tab：首页、我的库、错题、社区。左上角头像进个人信息，右上角只留设置。
 
-导航结构：未登录 → 登录/注册；登录后 → 底部 Tab（首页 / 错题本 / 我的），首页内栈式进入新建、详情、答题、成绩。
+注意 Tab 的**文件名**还是 `outline.tsx`，只有标签文字改成了「我的库」，找文件时按文件名找。
 
----
+| # | 页面 | 路由 |
+|---|---|---|
+| 1 | 登录 | `(auth)/login` |
+| 2 | 注册 | `(auth)/register` |
+| 3 | 首页（今日方向） | `(tabs)/index` |
+| 4 | 我的库（按科目分组） | `(tabs)/outline` |
+| 5 | 错题本 | `(tabs)/wrong` |
+| 6 | 社区列表 | `(tabs)/community` |
+| 7 | 新建提纲 | `library/new` |
+| 8 | 我的文档列表 | `documents/index` |
+| 9 | 提纲详情（可出题、可导出） | `documents/[id]` |
+| 10 | 新建卡组 | `deck/new` |
+| 11 | 卡组详情 | `deck/[id]` |
+| 12 | 答题 | `quiz/[deckId]/index` |
+| 13 | 成绩 | `quiz/[deckId]/result` |
+| 14 | 复习队列 | `review` |
+| 15 | 拍照解题 | `solve` |
+| 16 | AI 检索 | `search` |
+| 17 | 练习入口 | `practice` |
+| 18 | 个人信息 | `profile` |
+| 19 | 设置 | `settings` |
+| 20 | 发帖 | `community/new` |
+| 21 | 问题详情 | `community/[id]` |
 
-## 8. AI 设计
-
-### 8.1 调用方式
-
-- 单次请求把 sourceText 切片（超过 6000 字符分段），每段生成对应数量的题
-- 输出强制 JSON，用 zod 校验；校验失败重试 1 次，再失败走降级生成器
-- 超时 30 秒，失败不清空用户已输入的文本
-
-### 8.2 Prompt 结构（要点）
-
-1. 角色：命题老师
-2. 约束：只能用原文信息，不得引入外部知识；选择题 4 个选项且只有 1 个正确；填空题挖掉的是关键词
-3. 输出 schema：`{ "cards": [{ "type": "mc|blank", "prompt": "", "options": [], "answer": "", "explanation": "" }] }`
-4. 语言跟随原文语言
-
-### 8.3 降级生成器（无 key 时）
-
-- 按标点切句，过滤长度 < 20 字符的句子
-- 填空题：取句中一个长度 ≥ 4 的实词（英文按词长，中文按 2-4 字词）挖空
-- 选择题：正确项为该词，干扰项从同一文本的其他句子随机取词
-- 解析：直接引用原句
-
-不追求质量，只保证「没有 key 也能演示完整流程」。
-
-### 8.4 成本
-
-按 DeepSeek 价格粗算，一次生成 10 题约 1500 token 输入 + 800 输出，成本可忽略；`ai_logs` 表记录调用耗时与 token 数，作为报告 Evaluation 的数据来源。
+共 21 个页面文件，不含两个 `_layout.tsx`。
 
 ---
 
-## 9. 间隔重复规则（SM-2 简化版）
+## 8. 复习方向怎么算
 
-每次作答按对错映射为质量分 q：答对且首次即对 = 5，答对但看过解析 = 4，答错 = 2。
+这是产品核心，也是报告的 Evaluation 与 Testing 两节最需要讲清的部分。
+
+### 8.1 排序权重
+
+每条提纲算一个优先级，逐条落到 `library.ts` 的 `planFor()`：
+
+| 情况 | 优先级 | 给出的动作 |
+|---|---|---|
+| 有未解决的错题 | 120 + 错题数 × 5 | 先练，指出错在哪几道 |
+| 近三次正确率 < 60% | 100 + (60 − 正确率) | 先重看再练 |
+| 卡片今天到期 | 90 + min(到期数, 20) | 清到期卡 |
+| 存进来但没测过 | 85 | 先摸底 |
+| 7 天以上没碰 | 60 + min(天数, 30) | 按遗忘曲线回头 |
+| 状态良好 | 10 | 隔几天抽查 |
+
+### 8.2 掌握度
+
+`掌握度 = 最近三次平均正确率 − 到期未复习折扣`，每张到期卡扣 4 分，最多扣 24 分，下限 0。折扣的作用是让“看过的”和“记着的”区分开。
+
+### 8.3 输出什么
+
+- 库级：`headline` 一句话方向 + 每篇的优先级理由
+- 条目级：从 Markdown 的 `##`/`###` 抽小节名（最多 5 个），从错题卡取题干前 26 字
+- 所以能说出「第 2 节 React Hooks 的依赖数组，有两处错题没消化」，而不是「去复习这一章」
+
+---
+
+## 9. SM-2 规则
+
+每次作答映射质量分 q：首次即对 = 5，看过解析后对 = 4，答错 = 2。
 
 | 情况 | repetitions | interval | easiness |
 |---|---|---|---|
-| q < 3（答错） | 归零 | 1 天 | -0.2，下限 1.3 |
+| q < 3 | 归零 | 1 天 | −0.2，下限 1.3 |
 | q ≥ 3 且 repetitions = 0 | 1 | 1 天 | 不变 |
 | q ≥ 3 且 repetitions = 1 | 2 | 3 天 | 不变 |
 | q ≥ 3 且 repetitions ≥ 2 | +1 | round(上次 interval × easiness) | +0.1，上限 2.8 |
 
-`due_at = 本次作答时间 + interval 天`。这套逻辑写成纯函数 `lib/srs.ts`，配单元测试（输入历史 → 期望间隔），是 Testing 一节的主要素材。
+`dueAt = 本次作答时间 + interval 天`。纯函数在 `server/src/lib/srs.ts`，10 个 Vitest 用例覆盖四种分支与边界值。
 
 ---
 
-## 10. 里程碑
+## 10. 剩余排期
 
-按「剩余 4 周」排，实际截止日期填进来后按比例压缩。
+今天是 12 月 11 日（周五）。按 D+n 排，真实截止日期确认后按比例压缩。
 
-| 周 | 目标 | 交付 |
+| 节点 | 目标 | 检查方式 |
 |---|---|---|
-| W1 | 骨架跑通：注册登录 + 一条真数据落库 | 仓库可 clone 能启动，Postman 能调通 3 个端点 |
-| W2 | 主链路：建卡组 → AI 出题 → 答题 → 成绩页 | App 能完整走一遍，AI 真调通 |
-| W3 | 错题本 + 复习队列 + SM-2 + 单测 | 测试通过率 100%，错题能重练 |
-| W4 | 收尾：统计、打磨 UI、README、录视频、写报告 | 全部交付物 |
+| D+2（12/13） | A 接通真模型并重生成演示数据；B 出 4 张截图；C 写出报告前三节 | 打开 App 看题能读；截图进 `docs/screenshots/` |
+| D+5（12/16） | B 完成演示视频；C 完成对比评估表；A 打完 APK | 视频能在本地播放；APK 能装 |
+| D+9（12/20） | C 完成报告后四节与排版；B 完成 README 补图 | 报告 20 页以上、图表有编号 |
+| D+12（12/23） | 三人各跑一遍完整流程，只修阻塞项 | 新账号从注册到方向页无报错 |
+| D+14（12/25） | 提交 zip 到 Moodle | 文件名符合规则 |
 
 每周一次 30 分钟同步，只看「跑通了吗」和「卡在哪」，不做进度汇报。
 
@@ -213,112 +252,118 @@ ER 关系：users 1-N decks 1-N cards；attempts N-1 users、N-1 decks；answers
 
 ## 11. 三人分工
 
-按「一个人能独立完成并能自测」的原则切，不按前端/后端硬切，避免互相等。
+按「一个人能独立完成、能自己验收」切，不按前端后端硬切。三条线互不等待，只有标注了依赖的项需要等。
 
-### 成员 A — 前端与交互（约 40% 工作量）
+### 成员 A — 揭仕涵（832404116）· 技术收尾，约 40%
 
-| 序号 | 任务 | 产出文件 | 依赖 | 验收 |
+技术风险都在这条线上，是三条里最重的一条。
+
+| 编号 | 任务 | 产出 | 依赖 | 验收 |
 |---|---|---|---|---|
-| A1 | Expo 脚手架、目录结构、TypeScript 配置 | `client/`、`app.json`、`tsconfig.json` | 无 | `npx expo start` 能起 |
-| A2 | 设计 token（颜色、字号、间距、圆角） | `client/theme.ts` | 无 | 所有页面统一引用，无硬编码色值 |
-| A3 | API 客户端 + JWT 存取 + 401 拦截 | `client/lib/api.ts`、`client/lib/auth.tsx` | B1、B2 | token 过期自动回登录页 |
-| A4 | 登录页、注册页 | `app/(auth)/login.tsx`、`register.tsx` | A3 | 错误提示正确，能注册成功 |
-| A5 | 卡组列表、卡组详情 | `app/(tabs)/index.tsx`、`app/deck/[id].tsx` | B4 | 数据来自接口，下拉刷新可用 |
-| A6 | 新建卡组页（粘贴 + 题量 + 生成中状态） | `app/deck/new.tsx` | B3、C1 | 生成期间有明确 loading，失败可重试 |
-| A7 | 答题页、成绩页 | `app/quiz/[deckId]/index.tsx`、`result.tsx` | B6 | 对错反馈即时，成绩与后端一致 |
-| A8 | 错题本、复习队列、我的 | `app/(tabs)/wrong.tsx`、`app/review.tsx`、`profile.tsx` | B7、B8 | 空状态有文案，不是白屏 |
+| A1 | 接入真实 AI key 与 vision 模型，改 prompt 让提纲小节名和题目可读 | `server/.env`、`services/ai/prompts.ts`、`vision.ts` | — | 配 key 后 `POST /outline` 输出的是人能读的小节标题；删掉 key 自动回降级且不报错 |
+| A2 | 用真模型重生成演示库的两篇提纲与题目，替换现在手改的降级题 | 数据库数据 | A1 | 演示账号 2 个科目共 ≥10 题，逐题答案可验 |
+| A3 | 打包 APK（EAS build 或本地），产出可安装包 | `client/app.json`、`eas.json`、`dist/` | A1、A2 | 手机上装得上，冷启动进登录页 |
+| A4 | 边界与越权自测：超长材料、空库、访问他人文档 | `server/tests/` | — | 20000 字材料不崩；他人文档返回 404 而非 403 |
+| A5 | 演示数据重建脚本，供最后一天回滚 | `server/scripts/seed-demo.ts` | A2 | 一条命令恢复成能演示的状态 |
+| A6 | 写提交打包脚本与说明（按课程命名规则出 zip） | `03_Submission/`、`scripts/pack.sh` | 全员产出 | 跑一次得到合规文件名 |
 
-### 成员 B — 后端、数据库与算法（约 35%）
+### 成员 B — 陈奕闽（832404104）· 演示素材，约 30%
 
-| 序号 | 任务 | 产出文件 | 依赖 | 验收 |
+| 编号 | 任务 | 产出 | 依赖 | 验收 |
 |---|---|---|---|---|
-| B1 | Express 骨架、错误处理中间件、zod 校验统一封装 | `server/src/index.ts`、`middleware/` | 无 | 错误返回格式统一 |
-| B2 | Prisma schema + 迁移 + 种子数据 | `server/prisma/schema.prisma`、`seed.ts` | 无 | `prisma migrate dev` 一条命令建库 |
-| B3 | 注册登录 + JWT 中间件 + bcrypt | `routes/auth.ts`、`middleware/auth.ts` | B1 | 密码错误返回 401，token 伪造被拒 |
-| B4 | 卡组 CRUD | `routes/decks.ts` | B2 | 只能访问自己的数据（越权测试） |
-| B5 | SM-2 算法纯函数 + 单元测试 | `src/lib/srs.ts`、`srs.test.ts` | 无 | 覆盖 4 种分支，边界值有测 |
-| B6 | 判分与提交（写 attempts / answers / 更新 due） | `routes/attempts.ts` | B5 | 事务保证，半途失败不留脏数据 |
-| B7 | 错题本接口 | `routes/wrongItems.ts` | B6 | 同一题累计错误次数正确 |
-| B8 | 复习队列接口 | `routes/review.ts` | B5 | 只返回 `due_at <= now` |
+| B1 | 4 张界面截图：首页方向、我的库、答题、社区 | `docs/screenshots/` | A2 的数据 | 宽 1280 以上，无浏览器地址栏，文案是最终版 |
+| B2 | 1-3 分钟演示视频（录屏 + 字幕或旁白） | `docs/demo.mp4` | B1 | 覆盖登录→方向→出题→答题→错题→方向变化，无长时间空白 |
+| B3 | README 补截图与视频链接 | `README.md` | B1、B2 | GitHub 页面上图片直接显示，视频链接可点 |
+| B4 | 界面文案统一：提纲 / 卡组 / 掌握度三个词不与同义词混用 | `client/app/` | — | 全 App 搜一遍，无第二套叫法 |
+| B5 | 空状态与新账号体验：注册一个新号走一遍每一屏 | `client/app/` | — | 无白屏、无 undefined、空库有引导文案 |
+| B6 | 演示脚本一页 A4，含每步说什么、可能被问的三问 | `docs/demo-script.md` | B1-B3 | 别人照着能讲，不用问原作者 |
 
-### 成员 C — AI、测试与交付物（约 25%）
+### 成员 C — 杜思翰（832404103）· 评估与报告，约 30%
 
-| 序号 | 任务 | 产出文件 | 依赖 | 验收 |
+| 编号 | 任务 | 产出 | 依赖 | 验收 |
 |---|---|---|---|---|
-| C1 | AI Provider 抽象 + OpenAI 兼容调用 + zod 校验 + 重试 | `server/src/services/ai/` | B1 | 换 base_url 即可换供应商 |
-| C2 | Prompt 设计 + 中英文各 5 组真实文本调优 | `services/ai/prompts.ts`、`samples/` | C1 | 中文 90% 以上题目通顺可用 |
-| C3 | 降级生成器（无 key 可用） | `services/ai/fallback.ts` | 无 | 删掉 API key 全流程仍能跑 |
-| C4 | 集成测试（supertest：注册→建卡组→答题→错题） | `server/tests/e2e.test.ts` | B6 | 一条命令跑完，覆盖主链路 |
-| C5 | `ai_logs` 统计与耗时数据整理 | `routes/stats.ts` | C1 | 报告 Evaluation 有真实数据 |
-| C6 | README（说明、启动步骤、截图、视频链接） | `README.md` | A6、A7 | 新人照做能跑起来 |
-| C7 | 报告 PDF 撰写与排版（七节结构） | `docs/report/` | 全部 | 20-25 页，含架构图、ER 图、测试表 |
+| C1 | 报告第 1-3 节：Introduction、Related work、Design | `docs/report/` | A 提供架构与算法素材 | 有产品对比表，Quizlet/Anki/RemNote 逐项 |
+| C2 | 报告第 4-5 节：Implementation、Testing | `docs/report/` | B1 截图、A4 自测结果 | 含 ER 图、接口表、10 个单测结果、SM-2 用例表 |
+| C3 | 报告第 6-7 节：Evaluation、Conclusion | `docs/report/` | C4、C5 | 有真实数字，不写「效果良好」这类空话 |
+| C4 | 对比评估：与 Anki、Quizlet 按「是否给出复习方向」打分 | `docs/evaluation.md` | — | ≥6 个维度 × 3 个产品的表，评分有依据 |
+| C5 | 5 人可用性测试（同班同学，每人 15 分钟） | `docs/usability.md` | B1、B6 | 记录任务完成率、卡住的步骤、原话引用 |
+| C6 | 报告排版成 PDF，20-25 页，含目录与图表编号 | `03_Submission/` | C1-C5 | 页数达标，图表有题注 |
+| C7 | Moodle 提交：最终 zip 与进度报告 | `03_Submission/` | 全员 | 文件名含 team14 与学号 |
 
-分工原则：C 的三块（AI / 测试 / 文档）都能独立推进，不会因为 A、B 没做完就空等；C4 要等 B6，但 C1-C3 可以先做。
+分工原则：C 的 C4、C5 不依赖 A、B 的代码，可以今天就开始，不要等。B 的 B4、B5 也不依赖新数据，同样可以并行。只有 B1 必须等 A2 的数据、C2 必须等 B1 的截图。
 
 ---
 
-## 12. 每个人需要准备什么
+## 12. 每人需要准备什么
 
 ### 三人共同
 
-- **Node.js 20 或 22**（`node -v` 确认，不要用 18）
-- **npm 可用源**：当前本机 npm 官方源与镜像都连不上（详见第 14 节阻塞项），必须先解决
-- **Expo Go** App（iOS 或 Android 手机装一个，扫码调试）
-- **Git** + GitHub 账号，已加入仓库协作者
-- **VS Code** 或 WebStorm，装 ESLint + Prisma 插件
-- 一个共享的 `.env.example`（真 key 不提交）
+- Node.js 20 或 22（`node -v` 确认，不要用 18）
+- Expo Go（手机上装一个，扫码调试）
+- Git 权限：已加入 `Jie-123sh/Polaris` 协作者
+- VS Code + Prisma 插件
+- 网络：本机要用代理才能连 GitHub 与 npm，代理端口 7890；npm 用 `registry.npmmirror.com`
 
-### 成员 A 额外
+### A 额外
 
-- 手机与电脑同一 Wi-Fi（Expo 局域网模式）
-- 不需要 Android Studio / Xcode，除非要打包 APK
+- 一个 AI key（DeepSeek 或任意 OpenAI 兼容服务），写进 `server/.env`，不提交
+- 会用 `npx prisma studio` 看数据
+- 打包需要 Expo 账号（EAS）或 Android SDK
 
-### 成员 B 额外
+### B 额外
 
-- 会用 Prisma Studio（`npx prisma studio` 看数据，调试神器）
-- 会用 Postman 或 VS Code REST Client 手测接口
+- 录屏工具（手机自带即可）或 Web 端录屏
+- 手机与电脑同一 Wi-Fi，局域网地址目前是 `10.205.30.113`
 
-### 成员 C 额外
+### C 额外
 
-- **AI API key**：DeepSeek 或任意 OpenAI 兼容服务，团队共用一个，写进 `server/.env`
-- 至少 10 段真实文本素材（中英各半，从 Lecture 笔记里取，长度 500-3000 字）
-- 录屏工具：手机自带录屏即可，或用 `npx expo start` 的网页模式录
+- 5 位愿意配合的测试同学，提前约时间
+- 拼写检查：报告用英式拼写（organise、practise、behaviour）
 
-### 需要立刻确认的四件事
+### 需要立刻确认的三件事
 
 | 事项 | 为什么现在要定 |
 |---|---|
-| 团队编号（teamX） | 提交文件名 `CS385_final_project_teamX_MU-student-number.zip`，晚改要重命名一堆文件 |
-| 三人的学号与姓名 | 报告封面、提交文件名 |
-| 真实截止日期 | 现在按 4 周排，要按实际剩余时间压缩 |
-| 是否统一用 TypeScript | 影响 A、B 两人的脚手架，中途改成本高（建议：是） |
+| 真实截止日期 | 现在的排期是按两周估的，要按实际剩余天数压缩 |
+| 提交文件名规则 | 课程模板是 `CS385_final_project_teamX_MU-student-number.zip`，组号 14，三人学号要不要都写进文件名 |
+| 报告用中文还是英文 | 进度报告已出中英两版，Final Report 建议英语，避免两套术语 |
 
 ---
 
 ## 13. 协作规范
 
-- 分支：`main` 保护，功能分支 `feat/a-login`、`feat/b-attempts`，命名带成员字母
-- 提交信息：`feat(scope): 说明` / `fix(scope): 说明`，一次提交只做一件事。评分明确看「提交历史是否有意义」
-- 合并：走 Pull Request，至少一人 review，禁止直接推 main
-- 每日结束前推一次，不攒到周末
-- 共用文件（README、schema、API 契约）改动先群里说一声
+- 分支：`main` 保护，功能分支 `feat/a-xxx`、`fix/b-xxx`，带成员字母
+- 提交信息：`feat(scope): 说明` / `fix(scope): 说明`，一次提交只做一件事。评分明确看提交历史是否有意义
+- 合并：走 PR，至少一人 review，不直接推 main
+- 每天结束前推一次，不攒到周末
+- 共用文件（README、schema、接口契约）改动先在群里说
+- 不提交的东西：`.env`、`node_modules`、`*.db` 与数据库备份、`server/.ocr/`（30MB 语言包）
 
 ---
 
-## 14. 当前阻塞项
+## 14. 风险
 
-1. **npm 源不可达**：本机 `curl registry.npmjs.org` 与 `registry.npmmirror.com` 都超时（返回 000）。这意味着 `npm install`、`npx create-expo-app` 全部跑不了。需要在各自终端执行 `npm ping` 确认，若是网络限制就配代理，若是镜像问题就 `npm config set registry https://registry.npmmirror.com`。
-2. **git 连不上 GitHub**：`git clone` 报 `schannel: failed to receive handshake`，与上一条同源。仓库已建好但远端为空。
-3. **仓库目前只有本地一次提交**，等网络通了再推。
+| 风险 | 概率 | 应对 |
+|---|---|---|
+| AI key 拿不到或额度不够 | 中 | 降级生成器已就位，能完整演示；报告里把降级写成设计而非缺陷 |
+| 现场网络不通 | 中 | 演示前预编译 Web bundle；关键数据先落库，不在现场生成 |
+| 演示时误改数据导致方向页变空 | 中 | A5 的重建脚本，一条命令恢复 |
+| 报告一人写不完 | 中 | C1-C3 拆成三块，A 与 B 各提供自己那节的原始素材，不代写 |
+| 可用性测试约不到人 | 低 | 降到 3 人也能写，报告里如实说明样本量 |
 
 ---
 
-## 15. 交付物清单
+## 15. 交付物与负责人
 
 | 交付物 | 负责人 | 状态 |
 |---|---|---|
-| GitHub 仓库（代码 + 提交历史） | 全员 | 仓库已建，待首次推送 |
-| README（说明 + 截图 + 视频链接） | C | ⬜ |
-| 1-3 分钟演示视频 | C（A 配合录屏） | ⬜ |
-| 报告 PDF（七节，20-25 页） | C 主笔，A、B 各写自己那节的原始素材 | ⬜ |
-| `CS385_final_project_teamX_MU-student-number.zip` | B 打包 | ⬜ |
+| GitHub 仓库（代码 + 提交历史） | 全员 | ✅ 已推，11 次渐进提交 |
+| README（说明 + 启动步骤） | 全员 | ✅ 文字完成，⬜ 缺截图与视频链接（B3） |
+| 4 张界面截图 | B | ⬜ |
+| 1-3 分钟演示视频 | B | ⬜ |
+| Final Report PDF（七节，20-25 页） | C | ⬜ |
+| 对比评估（vs Anki / Quizlet） | C | ⬜ |
+| 5 人可用性测试记录 | C | ⬜ |
+| 可安装 APK | A | ⬜ |
+| 项目进度报告（已提交 Moodle） | 全员 | ✅ 中英两版在 `03_Submission/` |
+| `CS385_final_project_team14_...zip` | A 打包，全员交材料 | ⬜ |
