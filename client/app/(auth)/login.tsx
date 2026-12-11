@@ -33,7 +33,7 @@ export default function LoginScreen() {
   return (
     <Screen>
       <View style={styles.brand}>
-        <Text style={styles.logo}>QuizForge</Text>
+        <Text style={styles.logo}>Qraft</Text>
         <Text style={styles.tagline}>把笔记变成题，答错的题会自己回来找你</Text>
       </View>
 

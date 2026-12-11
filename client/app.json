@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "QuizForge",
-    "slug": "cs385-final-project",
+    "name": "Qraft",
+    "slug": "qraft",
     "scheme": "cs385",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -14,10 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ie.maynooth.cs385.quizforge"
+      "bundleIdentifier": "ie.maynooth.cs385.qraft"
     },
     "android": {
-      "package": "ie.maynooth.cs385.quizforge"
+      "package": "ie.maynooth.cs385.qraft"
     },
     "web": {
       "bundler": "metro"

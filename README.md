@@ -1,4 +1,4 @@
-# QuizForge — 笔记变成自测题
+# Qraft — 笔记变成自测题
 
 CS385FZ Mobile Application Development · Final Project · Maynooth International Engineering College · 2026-27 S1
 
@@ -61,7 +61,7 @@ CS385FZ Mobile Application Development · Final Project · Maynooth Internationa
 ## 目录结构
 
 ```
-CS385-final-project/
+Qraft/
 ├── client/                    # Expo App
 │   ├── app/
 │   │   ├── _layout.tsx        # 根布局 + 登录守卫
