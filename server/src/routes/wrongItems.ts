@@ -54,6 +54,19 @@ wrongItemsRouter.get(
   }),
 );
 
+// POST /api/wrong-items/resolve-all —— 一键清空未掌握的错题
+wrongItemsRouter.post(
+  '/resolve-all',
+  wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const result = await prisma.wrongItem.updateMany({
+      where: { userId, resolved: false },
+      data: { resolved: true },
+    });
+    res.json({ resolved: result.count });
+  }),
+);
+
 // POST /api/wrong-items/:id/resolve —— 手动标记已掌握
 wrongItemsRouter.post(
   '/:id/resolve',

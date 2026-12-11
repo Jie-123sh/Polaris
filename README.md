@@ -37,6 +37,8 @@ CS385FZ Mobile Application Development · Final Project · Maynooth Internationa
 | 拍照解题 | 拍一张题或从相册选，识别题干后给分步讲解，可一键存成复习卡 |
 | 复习提纲 | 选一个卡组，把原文整理成「章节 → 要点」的提纲 |
 | 社区问答 | 发帖提问、回答、提问者采纳，支持按待解决/我的提问筛选与关键词搜索 |
+| 个人信息 | 左上角头像进入，展示昵称、邮箱、加入时间、累计统计与近 7 天答题曲线 |
+| 设置 | 改昵称、改密码、清空错题本、注销账号、关于与退出登录 |
 
 ## 技术栈
 
@@ -67,8 +69,9 @@ CS385-final-project/
 │   │   ├── quiz/[deckId]/     # 答题、成绩
 │   │   ├── community/         # 提问、问题详情
 │   │   ├── solve.tsx          # 拍照解题
-│   │   ├── practice.tsx       # 问题（练习与拍照入口，首页右上角）
-│   │   ├── settings.tsx       # 设置（页面右上角入口）
+│   │   ├── practice.tsx       # 练习（首页快捷卡入口）
+│   │   ├── profile.tsx        # 个人信息（左上角头像入口）
+│   │   ├── settings.tsx       # 设置（右上角入口）
 │   │   └── review.tsx         # 今日复习
 │   ├── components/ui.tsx      # Button / Field / Card 等基础组件
 │   ├── lib/                   # api 客户端、认证上下文、类型、成绩暂存
@@ -136,6 +139,9 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | POST | `/auth/register` | 注册并返回 token |
 | POST | `/auth/login` | 登录 |
 | GET | `/auth/me` | 当前用户 |
+| PATCH | `/auth/profile` | 修改昵称 |
+| POST | `/auth/password` | 修改密码，必须先验旧密码（错误返回 400） |
+| DELETE | `/auth/account` | 注销账号，关联数据级联删除 |
 | GET | `/decks` | 卡组列表（含卡片数、到期数） |
 | POST | `/decks` | 创建卡组并触发出题 |
 | GET | `/decks/:id` | 卡组详情（含全部题目） |
@@ -147,6 +153,7 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | GET | `/review/queue` | 到期题目队列 |
 | GET | `/wrong-items` | 错题本 |
 | POST | `/wrong-items/:id/resolve` | 标记已掌握 |
+| POST | `/wrong-items/resolve-all` | 一键清空未掌握的错题 |
 | GET | `/stats` | 学习统计 |
 | POST | `/solve` | 上传题目图片（multipart），返回题干 / 分步讲解 / 答案 / 知识点 |
 | POST | `/outline` | 按卡组原文生成复习提纲 |
@@ -193,7 +200,9 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 
 ### 页面结构
 
-底部四个 Tab：首页（卡组列表 + 今日复习）、提纲、错题、社区。拍照解题入口做成首页右上角的「问题」，设置固定在每个 Tab 页右上角最右侧。
+底部四个 Tab：首页、提纲、错题、社区。左上角圆形头像进个人信息（累计统计 + 近 7 天答题曲线），右上角只有设置。拍照解题与按卡组练习做成首页的两个快捷卡，不再占导航位。
+
+设置页都是真接口：改昵称、改密码（验旧密码）、清空错题本、注销账号（级联删数据），危险操作要点两次才执行。
 
 社区问答的权限收在服务端：只有提问者能采纳自己的问题、只有作者能删自己的帖子，前端按钮只是提示，越权请求会被 403 挡掉。
 

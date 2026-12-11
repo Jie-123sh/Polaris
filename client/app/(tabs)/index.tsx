@@ -53,13 +53,25 @@ export default function DeckListScreen() {
       <PageHeader
         title={`Hi，${user?.nickname ?? '同学'}`}
         subtitle={dueToday > 0 ? `今天有 ${dueToday} 道题该复习了` : '今天没有到期题目，可以新建卡组'}
-        actions={[{ label: '问题', href: '/practice' }]}
       />
 
       <View style={styles.metrics}>
         <Metric label="卡组" value={stats?.decks ?? 0} />
         <Metric label="题目" value={stats?.cards ?? 0} />
         <Metric label="正确率" value={`${stats?.accuracy ?? 0}%`} />
+      </View>
+
+      <View style={styles.quickRow}>
+        <Pressable style={styles.quickCard} onPress={() => router.push('/solve')}>
+          <Text style={styles.quickIcon}>📷</Text>
+          <Text style={styles.quickTitle}>拍照解题</Text>
+          <Text style={styles.quickHint}>拍一张题给讲解</Text>
+        </Pressable>
+        <Pressable style={styles.quickCard} onPress={() => router.push('/practice')}>
+          <Text style={styles.quickIcon}>✏️</Text>
+          <Text style={styles.quickTitle}>开始练习</Text>
+          <Text style={styles.quickHint}>按卡组刷题</Text>
+        </Pressable>
       </View>
 
       {dueToday > 0 ? (
@@ -144,6 +156,18 @@ const styles = StyleSheet.create({
   bannerHint: { color: 'rgba(255,255,255,0.8)', fontSize: fontSize.caption, marginTop: 2 },
   bannerArrow: { color: '#fff', fontSize: 26, fontWeight: '300' },
   sectionTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
+  quickRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.lg },
+  quickCard: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
+  quickIcon: { fontSize: 20 },
+  quickTitle: { marginTop: spacing.sm, fontSize: fontSize.body, fontWeight: '700', color: colors.text },
+  quickHint: { marginTop: 2, fontSize: 11, color: colors.textMuted },
   deckCard: {
     flexDirection: 'row',
     alignItems: 'center',

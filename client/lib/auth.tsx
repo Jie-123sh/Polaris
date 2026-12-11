@@ -8,6 +8,7 @@ interface AuthValue {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, nickname: string) => Promise<void>;
   signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -59,9 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  // 改完昵称后拉一次最新的用户信息，页面上就不用各自记状态
+  const refreshUser = useCallback(async () => {
+    const { user: me } = await api.get<{ user: User }>('/auth/me');
+    setUser(me);
+  }, []);
+
   const value = useMemo<AuthValue>(
-    () => ({ user, ready, signIn, signUp, signOut }),
-    [user, ready, signIn, signUp, signOut],
+    () => ({ user, ready, signIn, signUp, signOut, refreshUser }),
+    [user, ready, signIn, signUp, signOut, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

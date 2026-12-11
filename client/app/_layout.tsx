@@ -47,6 +47,7 @@ export default function RootLayout() {
           <Stack.Screen name="community/new" options={{ headerShown: true, title: '提问' }} />
           <Stack.Screen name="community/[id]" options={{ headerShown: true, title: '问题详情' }} />
           <Stack.Screen name="settings" options={{ headerShown: true, title: '设置' }} />
+          <Stack.Screen name="profile" options={{ headerShown: true, title: '个人信息' }} />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

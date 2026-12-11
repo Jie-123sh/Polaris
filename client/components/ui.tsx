@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAuth } from '../lib/auth';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
@@ -129,48 +130,42 @@ export function ErrorText({ message }: { message: string | null }) {
   );
 }
 
-/** 页面右上角的次要入口，设置固定在最右 */
-export interface TopActionItem {
-  label: string;
-  href: string;
-}
-
-export function TopActions({ items = [] }: { items?: TopActionItem[] }) {
+/** 左上角个人头像，点开个人信息 */
+export function Avatar({ size = 38 }: { size?: number }) {
   const router = useRouter();
-  const all: TopActionItem[] = [...items, { label: '设置', href: '/settings' }];
+  const { user } = useAuth();
+  const initial = (user?.nickname ?? '?').trim().slice(0, 1).toUpperCase() || '?';
   return (
-    <View style={styles.topActions}>
-      {all.map((item) => (
-        <Pressable
-          key={item.href}
-          onPress={() => router.push(item.href as never)}
-          hitSlop={8}
-          style={styles.topAction}
-        >
-          <Text style={styles.topActionText}>{item.label}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <Pressable
+      onPress={() => router.push('/profile')}
+      hitSlop={8}
+      style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}
+    >
+      <Text style={[styles.avatarText, { fontSize: Math.round(size * 0.44) }]}>{initial}</Text>
+    </Pressable>
   );
 }
 
-/** 带右侧入口的页头，各 Tab 页共用 */
-export function PageHeader({
-  title,
-  subtitle,
-  actions,
-}: {
-  title: string;
-  subtitle?: string;
-  actions?: TopActionItem[];
-}) {
+/** 右上角只留设置 */
+export function TopActions() {
+  const router = useRouter();
+  return (
+    <Pressable onPress={() => router.push('/settings')} hitSlop={8} style={styles.topAction}>
+      <Text style={styles.topActionText}>设置</Text>
+    </Pressable>
+  );
+}
+
+/** 页头：左上头像 → 个人信息，右侧设置 */
+export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={styles.pageHeader}>
+      <Avatar />
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
-      <TopActions items={actions} />
+      <TopActions />
     </View>
   );
 }
@@ -222,7 +217,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   errorText: { color: colors.danger, fontSize: fontSize.caption, lineHeight: 18 },
-  pageHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.lg },
+  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
+  avatar: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#fff', fontWeight: '700' },
   topActions: { flexDirection: 'row', gap: spacing.sm },
   topAction: {
     paddingHorizontal: spacing.md,
