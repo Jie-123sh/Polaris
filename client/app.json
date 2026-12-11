@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "QuizForge",
+    "slug": "cs385-final-project",
+    "scheme": "cs385",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "splash": {
+      "backgroundColor": "#0F172A",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ie.maynooth.cs385.quizforge"
+    },
+    "android": {
+      "package": "ie.maynooth.cs385.quizforge"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

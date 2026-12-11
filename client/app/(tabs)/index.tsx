@@ -1,0 +1,172 @@
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button, Empty, ErrorText, Loading, Screen } from '../../components/ui';
+import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import type { DeckSummary, Stats } from '../../lib/types';
+import { colors, fontSize, radius, spacing } from '../../theme';
+
+export default function DeckListScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [decks, setDecks] = useState<DeckSummary[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [deckRes, statsRes] = await Promise.all([
+        api.get<{ decks: DeckSummary[] }>('/decks'),
+        api.get<Stats>('/stats'),
+      ]);
+      setDecks(deckRes.decks);
+      setStats(statsRes);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // 从答题页返回时也要刷新，所以用 useFocusEffect 而不是 useEffect
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  if (loading) {
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    );
+  }
+
+  const dueToday = stats?.dueToday ?? 0;
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.hello}>Hi，{user?.nickname ?? '同学'}</Text>
+          <Text style={styles.sub}>
+            {dueToday > 0 ? `今天有 ${dueToday} 道题该复习了` : '今天没有到期题目，可以新建卡组'}
+          </Text>
+        </View>
+        <Button label="新建" onPress={() => router.push('/deck/new')} style={styles.newButton} />
+      </View>
+
+      <View style={styles.metrics}>
+        <Metric label="卡组" value={stats?.decks ?? 0} />
+        <Metric label="题目" value={stats?.cards ?? 0} />
+        <Metric label="正确率" value={`${stats?.accuracy ?? 0}%`} />
+      </View>
+
+      {dueToday > 0 ? (
+        <Pressable style={styles.reviewBanner} onPress={() => router.push('/review')}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.bannerTitle}>开始今日复习</Text>
+            <Text style={styles.bannerHint}>{dueToday} 道到期题，跨卡组混合练习</Text>
+          </View>
+          <Text style={styles.bannerArrow}>›</Text>
+        </Pressable>
+      ) : null}
+
+      <Text style={styles.sectionTitle}>我的卡组</Text>
+      <ErrorText message={error} />
+
+      {decks.length === 0 ? (
+        <Empty title="还没有卡组" hint="粘贴一段课件或笔记，30 秒生成第一套自测题" />
+      ) : (
+        decks.map((deck) => (
+          <Pressable
+            key={deck.id}
+            style={({ pressed }) => [styles.deckCard, pressed && { opacity: 0.85 }]}
+            onPress={() => router.push(`/deck/${deck.id}`)}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.deckTitle} numberOfLines={1}>
+                {deck.title}
+              </Text>
+              <Text style={styles.deckMeta}>
+                {deck.cardCount} 道题
+                {deck.dueCount > 0 ? ` · ${deck.dueCount} 道待复习` : ''}
+              </Text>
+            </View>
+            {deck.dueCount > 0 ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{deck.dueCount}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        ))
+      )}
+    </Screen>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: number | string }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricValue}>{value}</Text>
+      <Text style={styles.metricLabel}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
+  hello: { fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
+  sub: { marginTop: 2, fontSize: fontSize.caption, color: colors.textMuted },
+  newButton: { height: 40, paddingHorizontal: spacing.lg },
+  metrics: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  metric: { flex: 1, alignItems: 'center' },
+  metricValue: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
+  metricLabel: { marginTop: 2, fontSize: fontSize.caption, color: colors.textMuted },
+  reviewBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  bannerTitle: { color: '#fff', fontSize: fontSize.body, fontWeight: '700' },
+  bannerHint: { color: 'rgba(255,255,255,0.8)', fontSize: fontSize.caption, marginTop: 2 },
+  bannerArrow: { color: '#fff', fontSize: 26, fontWeight: '300' },
+  sectionTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
+  deckCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  deckTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.text },
+  deckMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
+  badge: {
+    minWidth: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  badgeText: { color: colors.primary, fontWeight: '700', fontSize: fontSize.caption },
+});

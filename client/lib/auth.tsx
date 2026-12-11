@@ -1,0 +1,74 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api, clearToken, loadToken, saveToken } from './api';
+import type { User } from './types';
+
+interface AuthValue {
+  user: User | null;
+  ready: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (email: string, password: string, nickname: string) => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthValue | null>(null);
+
+interface AuthResponse {
+  token: string;
+  user: User;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(false);
+
+  // 启动时用本地 token 换一次用户信息，顺便验证 token 是否还有效
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await loadToken();
+        if (token) {
+          const { user: me } = await api.get<{ user: User }>('/auth/me');
+          if (!cancelled) setUser(me);
+        }
+      } catch {
+        await clearToken();
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string) => {
+    const result = await api.post<AuthResponse>('/auth/login', { email, password });
+    await saveToken(result.token);
+    setUser(result.user);
+  }, []);
+
+  const signUp = useCallback(async (email: string, password: string, nickname: string) => {
+    const result = await api.post<AuthResponse>('/auth/register', { email, password, nickname });
+    await saveToken(result.token);
+    setUser(result.user);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await clearToken();
+    setUser(null);
+  }, []);
+
+  const value = useMemo<AuthValue>(
+    () => ({ user, ready, signIn, signUp, signOut }),
+    [user, ready, signIn, signUp, signOut],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthValue {
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth 必须在 AuthProvider 内使用');
+  return value;
+}

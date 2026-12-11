@@ -1,63 +1,200 @@
-# CS385-final-project
+# QuizForge — 笔记变成自测题
 
-**CS385FZ Mobile Application Development — Final Project**
-Maynooth International Engineering College · 2026-27 Semester 1
+CS385FZ Mobile Application Development · Final Project · Maynooth International Engineering College · 2026-27 S1
 
-| 项 | 内容 |
+把课件、笔记、讲义粘进去，自动生成选择题和填空题；答错的题进错题本，按遗忘曲线（SM-2）重新出现，直到记住为止。
+
+![React Native](https://img.shields.io/badge/React%20Native-Expo-2F5BEA)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6)
+![Express](https://img.shields.io/badge/Express-4.x-000000)
+![Prisma](https://img.shields.io/badge/Prisma-SQLite-2D3748)
+
+## 目录
+
+- [功能](#功能)
+- [技术栈](#技术栈)
+- [目录结构](#目录结构)
+- [快速开始](#快速开始)
+- [接口一览](#接口一览)
+- [关键设计](#关键设计)
+- [测试](#测试)
+- [截图与演示](#截图与演示)
+- [团队分工](#团队分工)
+
+## 功能
+
+| 功能 | 说明 |
 |---|---|
-| Author | SHIHAN JIE (GitHub: [@Jie-123sh](https://github.com/Jie-123sh)) |
-| 学号 | 【待补】 |
-| 提交形式 | 小组（3 人）· team【待补】 |
-| 当前状态 | 主题已定，方案与分工见 `docs/team-plan.md` |
-
-## 项目简介
-
-把课件、笔记、讲义粘进去，自动生成选择题和填空题；答错的题进错题本，按遗忘曲线重新出现，直到记住为止。
-
-目标用户是考前复习的大学生：看笔记会产生「我记住了」的错觉，做题才能暴露漏洞。同类产品有 Quizlet、Knowt、RemNote，本项目的取舍是只做「一段文字 → 一套题」这一条链路，不做卡组市场、社区和社交。
+| 注册 / 登录 | 邮箱 + 密码，bcrypt 存储，JWT 有效期 7 天 |
+| 粘贴建卡组 | 50–20000 字符文本，一次生成 3–20 道题 |
+| AI 出题 | 选择题与填空题，返回结构化 JSON，字段经 zod 校验 |
+| 无 key 降级 | 未配置 API key 时用规则切句生成，保证流程可跑通 |
+| 答题 | 逐题作答，交卷后即时判分并给出解析 |
+| 成绩页 | 正确率、逐题对错、下次复习时间 |
+| 错题本 | 答错自动收录，累计错误次数，答对或手动标记后移除 |
+| 间隔重复 | SM-2 简化版，按对错调整下次出现的间隔 |
+| 学习统计 | 卡组数、题目数、正确率、最近 7 天答题量 |
 
 ## 技术栈
 
-| 层 | 选型 | 状态 |
+| 层 | 选型 | 说明 |
 |---|---|---|
-| 前端 | React Native + Expo (Expo Router) | 待生成 |
-| 后端 | Node.js + Express + TypeScript | 待生成 |
-| 数据库 | SQLite + Prisma | 待生成 |
-| 认证 | JWT | 待实现 |
-| AI 能力 | OpenAI 兼容接口（默认 DeepSeek），无 key 时降级为规则解析 | 待实现 |
+| 前端 | React Native 0.81 + Expo SDK 54 | Expo Router 文件式路由，TypeScript |
+| 状态 | React Context + 局部 state | 只做认证上下文，其余页面各自持有数据 |
+| 存储 | expo-secure-store | JWT 存在系统安全区，不进 AsyncStorage |
+| 后端 | Node.js + Express 4 + TypeScript | 分层：routes / services / lib |
+| 数据库 | SQLite + Prisma 6 | 零配置，评审 clone 下来不用装数据库 |
+| 校验 | zod | 请求体与 AI 返回都过 schema |
+| 认证 | jsonwebtoken + bcryptjs | Bearer token，密码 10 轮加盐 |
+| AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
+| 测试 | Vitest | 覆盖 SM-2 算法 |
 
 ## 目录结构
 
 ```
 CS385-final-project/
-├── client/          # Expo 前端（待生成）
-├── server/          # Express 后端（待生成）
-├── docs/            # 报告大纲、评分点核对表
-├── assets/          # 截图、演示视频、图表源文件
-└── README.md
+├── client/                    # Expo App
+│   ├── app/
+│   │   ├── _layout.tsx        # 根布局 + 登录守卫
+│   │   ├── (auth)/            # 登录、注册
+│   │   ├── (tabs)/            # 卡组列表、错题本、我的
+│   │   ├── deck/              # 新建卡组、卡组详情
+│   │   ├── quiz/[deckId]/     # 答题、成绩
+│   │   └── review.tsx         # 今日复习
+│   ├── components/ui.tsx      # Button / Field / Card 等基础组件
+│   ├── lib/                   # api 客户端、认证上下文、类型、成绩暂存
+│   └── theme.ts               # 颜色、间距、字号 token
+├── server/                    # Express API
+│   ├── prisma/schema.prisma   # 6 张表，可直接生成 ER 图
+│   └── src/
+│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats
+│       ├── services/ai/       # provider / prompts / fallback / types
+│       ├── lib/srs.ts         # SM-2 纯函数
+│       └── middleware/        # 认证、统一错误处理
+└── docs/                      # 报告大纲、评分点核对表、方案与分工
 ```
 
-## 安装与运行
+## 快速开始
 
-【待补 —— 主题确定、脚手架生成后补全：环境要求、两条启动命令、环境变量说明】
+### 环境要求
+
+- Node.js 20 或 22
+- 手机装 Expo Go（iOS / Android 均可），或使用 Android 模拟器
+- 不需要 Android Studio / Xcode 也能开发调试
+
+### 1. 启动后端
+
+```bash
+cd server
+cp .env.example .env          # Windows: copy .env.example .env
+npm install
+npx prisma migrate dev --name init
+npm run dev                   # http://localhost:4000/api/health
+```
+
+`.env` 里至少要改 `JWT_SECRET`。`AI_API_KEY` 留空也能跑，出题会走降级生成器。
+
+### 2. 启动前端
+
+```bash
+cd client
+npm install
+npx expo start
+```
+
+扫码在 Expo Go 中打开。**真机调试必须指定后端地址**，否则 App 里的 `localhost` 指手机自己：
+
+```bash
+# 用电脑的局域网 IP，Windows 下 ipconfig 查
+EXPO_PUBLIC_API_URL=http://192.168.1.10:4000/api npx expo start
+```
+
+Android 模拟器用 `http://10.0.2.2:4000/api`。
+
+### 3. 验证跑通
+
+1. 注册一个账号
+2. 新建卡组，粘贴一段 200 字以上的笔记
+3. 生成 5 道题 → 开始练习 → 交卷
+4. 回到首页看「待复习」数字变化，错题本里检查错题
+
+## 接口一览
+
+统一前缀 `/api`，除注册登录外都需要 `Authorization: Bearer <token>`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/auth/register` | 注册并返回 token |
+| POST | `/auth/login` | 登录 |
+| GET | `/auth/me` | 当前用户 |
+| GET | `/decks` | 卡组列表（含卡片数、到期数） |
+| POST | `/decks` | 创建卡组并触发出题 |
+| GET | `/decks/:id` | 卡组详情（含全部题目） |
+| DELETE | `/decks/:id` | 删除卡组 |
+| POST | `/decks/:id/generate` | 追加题目 |
+| PATCH | `/cards/:id` | 修改题干 / 选项 / 答案 / 解析 |
+| DELETE | `/cards/:id` | 删除单题 |
+| POST | `/attempts` | 交卷：判分 + 更新间隔 + 记错题 |
+| GET | `/review/queue` | 到期题目队列 |
+| GET | `/wrong-items` | 错题本 |
+| POST | `/wrong-items/:id/resolve` | 标记已掌握 |
+| GET | `/stats` | 学习统计 |
+
+错误统一返回 `{ "error": { "code": "...", "message": "..." } }`，HTTP 状态码区分 400 / 401 / 404 / 409 / 422 / 500。
+
+## 关键设计
+
+### 间隔重复
+
+`server/src/lib/srs.ts` 是纯函数，输入上一次的状态和本次质量分，输出下次间隔：
+
+| 情况 | 间隔 | 难度因子 |
+|---|---|---|
+| 答错 | 重置为 1 天 | −0.2，下限 1.3 |
+| 第 1 次答对 | 1 天 | 不变 |
+| 第 2 次答对 | 3 天 | 不变 |
+| 第 3 次起 | 上次间隔 × 难度因子 | +0.1，上限 2.8 |
+
+质量分由 `qualityFromAnswer` 折算：独立答对 5 分，看过解析答对 4 分，答错 2 分。
+
+### AI 只负责出题
+
+判分、排期、统计全部是确定性代码。AI 返回的 JSON 必须通过 zod 校验，失败重试 1 次，仍失败则降级。这样即使模型输出跑偏，App 也不会崩。
+
+### 降级生成器
+
+按标点切句 → 挑词 → 挖空造填空题 / 从词池取干扰项造选择题。质量远低于大模型，但保证没有 key 时全流程可用，演示和自动测试都依赖它。
+
+## 测试
+
+```bash
+cd server
+npm test
+```
+
+`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值。
 
 ## 截图与演示
 
-【待补 —— 至少 4 张界面截图 + 1-3 分钟演示视频链接】
+> 待补：4 张界面截图（登录 / 卡组列表 / 答题 / 成绩）与 1–3 分钟演示视频链接。
 
-## 开发进度
+| 页面 | 截图 |
+|---|---|
+| 登录 | `assets/screenshots/login.png` |
+| 卡组列表 | `assets/screenshots/decks.png` |
+| 答题 | `assets/screenshots/quiz.png` |
+| 成绩 | `assets/screenshots/result.png` |
 
-- [x] 初始化仓库与目录结构
-- [x] 报告大纲与评分点核对表
-- [ ] 确定应用主题
-- [ ] 生成前端 / 后端脚手架
-- [ ] 用户注册与登录
-- [ ] 核心功能
-- [ ] AI 能力接入
-- [ ] 测试
-- [ ] README 截图与演示视频
-- [ ] 提交报告 PDF
+## 团队分工
 
-## 课程要求对照
+| 成员 | 负责 |
+|---|---|
+| SHIHAN JIE | 前端与交互：脚手架、UI 组件、全部页面、API 客户端 |
+| 【待补】 | 后端与算法：数据模型、认证、接口、SM-2、单测 |
+| 【待补】 | AI 与交付：AI Provider、prompt、集成测试、README、报告 |
 
-评分细则见 [`docs/rubric-checklist.md`](docs/rubric-checklist.md)，报告结构见 [`docs/report-outline.md`](docs/report-outline.md)，完整方案与三人分工见 [`docs/team-plan.md`](docs/team-plan.md)。
+完整分工、里程碑与接口契约见 [`docs/team-plan.md`](docs/team-plan.md)。
+
+## 许可
+
+课程作业项目，仅用于 CS385FZ 评分与学习交流。
