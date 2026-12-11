@@ -129,30 +129,48 @@ export function ErrorText({ message }: { message: string | null }) {
   );
 }
 
-/** 页面右上角的两个次要入口：错题本与设置 */
-export function TopActions() {
+/** 页面右上角的次要入口，设置固定在最右 */
+export interface TopActionItem {
+  label: string;
+  href: string;
+}
+
+export function TopActions({ items = [] }: { items?: TopActionItem[] }) {
   const router = useRouter();
+  const all: TopActionItem[] = [...items, { label: '设置', href: '/settings' }];
   return (
     <View style={styles.topActions}>
-      <Pressable onPress={() => router.push('/wrong')} hitSlop={8} style={styles.topAction}>
-        <Text style={styles.topActionText}>错题</Text>
-      </Pressable>
-      <Pressable onPress={() => router.push('/settings')} hitSlop={8} style={styles.topAction}>
-        <Text style={styles.topActionText}>设置</Text>
-      </Pressable>
+      {all.map((item) => (
+        <Pressable
+          key={item.href}
+          onPress={() => router.push(item.href as never)}
+          hitSlop={8}
+          style={styles.topAction}
+        >
+          <Text style={styles.topActionText}>{item.label}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
 /** 带右侧入口的页头，各 Tab 页共用 */
-export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: TopActionItem[];
+}) {
   return (
     <View style={styles.pageHeader}>
       <View style={{ flex: 1 }}>
         <Text style={styles.title}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
-      <TopActions />
+      <TopActions items={actions} />
     </View>
   );
 }

@@ -1,10 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
-import { api } from '../../lib/api';
-import type { DeckSummary, Stats } from '../../lib/types';
-import { colors, fontSize, radius, spacing } from '../../theme';
+import { Button, Empty, ErrorText, Loading, PageTitle, Screen } from '../components/ui';
+import { api } from '../lib/api';
+import type { DeckSummary, Stats } from '../lib/types';
+import { colors, fontSize, radius, spacing } from '../theme';
 
 export default function PracticeScreen() {
   const router = useRouter();
@@ -47,7 +47,7 @@ export default function PracticeScreen() {
 
   return (
     <Screen>
-      <PageHeader title="问题" subtitle="要练就练，不会的拍一张" />
+      <PageTitle title="问题" subtitle="要练就练，不会的拍一张" />
       <ErrorText message={error} />
 
       <Pressable style={styles.solveCard} onPress={() => router.push('/solve')}>

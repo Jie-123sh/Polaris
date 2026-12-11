@@ -11,14 +11,16 @@ datasource db {
 }
 
 model User {
-  id           String      @id @default(cuid())
-  email        String      @unique
+  id           String           @id @default(cuid())
+  email        String           @unique
   passwordHash String
   nickname     String
-  createdAt    DateTime    @default(now())
+  createdAt    DateTime         @default(now())
   decks        Deck[]
   attempts     Attempt[]
   wrongItems   WrongItem[]
+  questions    Question[]
+  replies      QuestionAnswer[]
 }
 
 model Deck {
@@ -98,5 +100,35 @@ model WrongItem {
   card        Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   @@unique([userId, cardId])
+  @@index([userId])
+}
+
+// 社区问答：问题为帖子，回答挂在问题下，提问者可采纳一条
+model Question {
+  id        String           @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  resolved  Boolean          @default(false) // 是否已采纳答案
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers   QuestionAnswer[]
+
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model QuestionAnswer {
+  id         String   @id @default(cuid())
+  questionId String
+  userId     String
+  body       String
+  accepted   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
   @@index([userId])
 }

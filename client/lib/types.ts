@@ -86,3 +86,28 @@ export interface AttemptResult {
   };
   items: AttemptItemResult[];
 }
+
+/** 社区问答 */
+export interface QuestionSummary {
+  id: string;
+  title: string;
+  body: string;
+  resolved: boolean;
+  createdAt: string;
+  author: { id: string; nickname: string };
+  answerCount: number;
+  mine: boolean;
+}
+
+export interface QuestionAnswerItem {
+  id: string;
+  body: string;
+  accepted: boolean;
+  createdAt: string;
+  author: { id: string; nickname: string };
+  mine: boolean;
+}
+
+export interface QuestionDetail extends Omit<QuestionSummary, 'answerCount'> {
+  answers: QuestionAnswerItem[];
+}

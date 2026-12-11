@@ -36,6 +36,7 @@ CS385FZ Mobile Application Development · Final Project · Maynooth Internationa
 | 学习统计 | 卡组数、题目数、正确率、最近 7 天答题量 |
 | 拍照解题 | 拍一张题或从相册选，识别题干后给分步讲解，可一键存成复习卡 |
 | 复习提纲 | 选一个卡组，把原文整理成「章节 → 要点」的提纲 |
+| 社区问答 | 发帖提问、回答、提问者采纳，支持按待解决/我的提问筛选与关键词搜索 |
 
 ## 技术栈
 
@@ -61,11 +62,12 @@ CS385-final-project/
 │   ├── app/
 │   │   ├── _layout.tsx        # 根布局 + 登录守卫
 │   │   ├── (auth)/            # 登录、注册
-│   │   ├── (tabs)/            # 首页（卡组列表）、提纲、问题
+│   │   ├── (tabs)/            # 首页、提纲、错题、社区
 │   │   ├── deck/              # 新建卡组、卡组详情
 │   │   ├── quiz/[deckId]/     # 答题、成绩
+│   │   ├── community/         # 提问、问题详情
 │   │   ├── solve.tsx          # 拍照解题
-│   │   ├── wrong.tsx          # 错题本（页面右上角入口）
+│   │   ├── practice.tsx       # 问题（练习与拍照入口，首页右上角）
 │   │   ├── settings.tsx       # 设置（页面右上角入口）
 │   │   └── review.tsx         # 今日复习
 │   ├── components/ui.tsx      # Button / Field / Card 等基础组件
@@ -148,6 +150,12 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | GET | `/stats` | 学习统计 |
 | POST | `/solve` | 上传题目图片（multipart），返回题干 / 分步讲解 / 答案 / 知识点 |
 | POST | `/outline` | 按卡组原文生成复习提纲 |
+| GET | `/community/questions` | 问题列表，支持 `filter=all\|unsolved\|mine` 与 `q` 关键词 |
+| POST | `/community/questions` | 提问 |
+| GET | `/community/questions/:id` | 问题详情与回答列表 |
+| POST | `/community/questions/:id/answers` | 回答问题 |
+| POST | `/community/questions/:id/accept` | 提问者采纳某条回答（越权返回 403） |
+| DELETE | `/community/questions/:id` | 删除自己的问题 |
 
 错误统一返回 `{ "error": { "code": "...", "message": "..." } }`，HTTP 状态码区分 400 / 401 / 404 / 409 / 422 / 500。
 
@@ -185,7 +193,9 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 
 ### 页面结构
 
-底部三个 Tab：首页（卡组列表 + 今日复习）、提纲、问题（练习与拍照解题入口）。错题本和设置放在每个 Tab 页右上角，减少底部拥挤。
+底部四个 Tab：首页（卡组列表 + 今日复习）、提纲、错题、社区。拍照解题入口做成首页右上角的「问题」，设置固定在每个 Tab 页右上角最右侧。
+
+社区问答的权限收在服务端：只有提问者能采纳自己的问题、只有作者能删自己的帖子，前端按钮只是提示，越权请求会被 403 挡掉。
 
 ## 测试
 

@@ -43,7 +43,9 @@ export default function RootLayout() {
           <Stack.Screen name="quiz/[deckId]/result" options={{ headerShown: true, title: '本次成绩' }} />
           <Stack.Screen name="review" options={{ headerShown: true, title: '今日复习' }} />
           <Stack.Screen name="solve" options={{ headerShown: true, title: '拍照解题' }} />
-          <Stack.Screen name="wrong" options={{ headerShown: true, title: '错题本' }} />
+          <Stack.Screen name="practice" options={{ headerShown: true, title: '问题' }} />
+          <Stack.Screen name="community/new" options={{ headerShown: true, title: '提问' }} />
+          <Stack.Screen name="community/[id]" options={{ headerShown: true, title: '问题详情' }} />
           <Stack.Screen name="settings" options={{ headerShown: true, title: '设置' }} />
         </Stack>
       </AuthProvider>

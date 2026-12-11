@@ -53,6 +53,7 @@ export default function DeckListScreen() {
       <PageHeader
         title={`Hi，${user?.nickname ?? '同学'}`}
         subtitle={dueToday > 0 ? `今天有 ${dueToday} 道题该复习了` : '今天没有到期题目，可以新建卡组'}
+        actions={[{ label: '问题', href: '/practice' }]}
       />
 
       <View style={styles.metrics}>

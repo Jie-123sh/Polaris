@@ -5,6 +5,7 @@ import { errorHandler, notFound } from './middleware/error';
 import { attemptsRouter } from './routes/attempts';
 import { authRouter } from './routes/auth';
 import { cardsRouter } from './routes/cards';
+import { communityRouter } from './routes/community';
 import { decksRouter } from './routes/decks';
 import { outlineRouter } from './routes/outline';
 import { reviewRouter } from './routes/review';
@@ -30,6 +31,7 @@ export function createApp() {
   app.use('/api/review', reviewRouter);
   app.use('/api/solve', solveRouter);
   app.use('/api/wrong-items', wrongItemsRouter);
+  app.use('/api/community', communityRouter);
   app.use('/api/stats', statsRouter);
 
   app.use(notFound);
