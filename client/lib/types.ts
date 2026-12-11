@@ -111,3 +111,45 @@ export interface QuestionAnswerItem {
 export interface QuestionDetail extends Omit<QuestionSummary, 'answerCount'> {
   answers: QuestionAnswerItem[];
 }
+
+/** AI 检索：在自己账号下的卡组材料里找，配了模型才有归纳答案 */
+export interface SearchHit {
+  index: number;
+  deckId: string;
+  deckTitle: string;
+  kind: 'material' | 'card';
+  label: string;
+  snippet: string;
+  score: number;
+}
+
+export interface SearchResult {
+  query: string;
+  answer: string | null;
+  citations: number[];
+  hits: SearchHit[];
+  provider: 'ai' | 'fallback';
+  tookMs: number;
+}
+
+/** 存下来的提纲 / 检索问答 */
+export interface DocumentSummary {
+  id: string;
+  title: string;
+  kind: 'outline' | 'search';
+  preview: string;
+  charCount: number;
+  createdAt: string;
+  updatedAt: string;
+  deck: { id: string; title: string } | null;
+}
+
+export interface DocumentDetail {
+  id: string;
+  title: string;
+  kind: 'outline' | 'search';
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  deck: { id: string; title: string } | null;
+}

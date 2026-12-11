@@ -21,6 +21,7 @@ model User {
   wrongItems   WrongItem[]
   questions    Question[]
   replies      QuestionAnswer[]
+  documents    Document[]
 }
 
 model Deck {
@@ -33,6 +34,7 @@ model Deck {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   cards      Card[]
   attempts   Attempt[]
+  documents  Document[]
 
   @@index([userId])
 }
@@ -131,4 +133,21 @@ model QuestionAnswer {
 
   @@index([questionId])
   @@index([userId])
+}
+
+// 文档：提纲、检索问答这类生成结果落库，可回看也可导出
+model Document {
+  id        String   @id @default(cuid())
+  userId    String
+  deckId    String?
+  kind      String // "outline" 提纲 | "search" 检索问答
+  title     String
+  content   String // Markdown 正文，导出时原样写成 .md
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deck      Deck?    @relation(fields: [deckId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([deckId])
 }

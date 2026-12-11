@@ -7,8 +7,10 @@ import { authRouter } from './routes/auth';
 import { cardsRouter } from './routes/cards';
 import { communityRouter } from './routes/community';
 import { decksRouter } from './routes/decks';
+import { documentsRouter } from './routes/documents';
 import { outlineRouter } from './routes/outline';
 import { reviewRouter } from './routes/review';
+import { searchRouter } from './routes/search';
 import { solveRouter } from './routes/solve';
 import { statsRouter } from './routes/stats';
 import { wrongItemsRouter } from './routes/wrongItems';
@@ -32,6 +34,8 @@ export function createApp() {
   app.use('/api/solve', solveRouter);
   app.use('/api/wrong-items', wrongItemsRouter);
   app.use('/api/community', communityRouter);
+  app.use('/api/search', searchRouter);
+  app.use('/api/documents', documentsRouter);
   app.use('/api/stats', statsRouter);
 
   app.use(notFound);

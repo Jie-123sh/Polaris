@@ -1,0 +1,83 @@
+import { Platform, Share } from 'react-native';
+import type { SearchResult } from './types';
+
+// 提纲与检索结果统一存成 Markdown：App 里能读，导出也是同一种格式
+
+export interface OutlineLike {
+  title: string;
+  sections: { heading: string; points: string[] }[];
+  provider?: 'ai' | 'fallback';
+}
+
+export function outlineToMarkdown(outline: OutlineLike, meta: { deckTitle?: string; date?: Date } = {}): string {
+  const date = meta.date ?? new Date();
+  const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+  const lines = [`# ${outline.title}`, ''];
+  lines.push(`> ${meta.deckTitle ? `来源卡组：${meta.deckTitle} · ` : ''}生成时间：${stamp}`);
+  if (outline.provider === 'fallback') {
+    lines.push('> 生成方式：规则归纳（未配置模型）');
+  }
+  lines.push('');
+
+  outline.sections.forEach((section, i) => {
+    lines.push(`## ${i + 1}. ${section.heading}`, '');
+    for (const point of section.points) lines.push(`- ${point}`);
+    lines.push('');
+  });
+
+  return lines.join('\n').trimEnd() + '\n';
+}
+
+export function searchToMarkdown(result: SearchResult): string {
+  const stamp = new Date();
+  const time = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}:${pad(stamp.getMinutes())}`;
+
+  const lines = [`# ${result.query}`, ''];
+  lines.push(`> 检索范围：我的卡组材料 · ${time} · 命中 ${result.hits.length} 条`);
+  lines.push('');
+
+  if (result.answer) {
+    lines.push('## 回答', '', result.answer, '');
+  } else {
+    lines.push('## 回答', '', '（未配置模型，这里只列出命中的原文片段）', '');
+  }
+
+  if (result.hits.length > 0) {
+    lines.push('## 出处', '');
+    for (const hit of result.hits) {
+      lines.push(`### [${hit.index}] ${hit.label}`, '', `> ${hit.snippet}`, '');
+    }
+  }
+
+  return lines.join('\n').trimEnd() + '\n';
+}
+
+/** Web 直接下载 .md；真机走系统分享面板（发微信/邮件/存文件都行） */
+export async function exportMarkdown(title: string, markdown: string): Promise<'downloaded' | 'shared'> {
+  const filename = `${sanitize(title)}.md`;
+
+  if (Platform.OS === 'web') {
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return 'downloaded';
+  }
+
+  await Share.share({ message: markdown, title: filename });
+  return 'shared';
+}
+
+export function sanitize(name: string): string {
+  return name.replace(/[\\/:*?"<>|\n\r]/g, '_').trim().slice(0, 60) || 'document';
+}
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}

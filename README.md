@@ -35,7 +35,9 @@ CS385FZ Mobile Application Development · Final Project · Maynooth Internationa
 | 间隔重复 | SM-2 简化版，按对错调整下次出现的间隔 |
 | 学习统计 | 卡组数、题目数、正确率、最近 7 天答题量 |
 | 拍照解题 | 拍一张题或从相册选，识别题干后给分步讲解，可一键存成复习卡 |
-| 复习提纲 | 选一个卡组，把原文整理成「章节 → 要点」的提纲 |
+| 复习提纲 | 选一个卡组，把原文整理成「章节 → 要点」的提纲，可存成文档或导出 |
+| AI 检索 | 在自己的卡组原文与题目里检索，配了模型就给出带出处编号的答案 |
+| 文档库 | 提纲与检索结果落库保存，随时回看，一键导出 Markdown |
 | 社区问答 | 发帖提问、回答、提问者采纳，支持按待解决/我的提问筛选与关键词搜索 |
 | 个人信息 | 左上角头像进入，展示昵称、邮箱、加入时间、累计统计与近 7 天答题曲线 |
 | 设置 | 改昵称、改密码、清空错题本、注销账号、关于与退出登录 |
@@ -68,6 +70,8 @@ CS385-final-project/
 │   │   ├── deck/              # 新建卡组、卡组详情
 │   │   ├── quiz/[deckId]/     # 答题、成绩
 │   │   ├── community/         # 提问、问题详情
+│   │   ├── documents/         # 我的文档：列表与详情
+│   │   ├── search.tsx         # AI 检索（首页搜索框入口）
 │   │   ├── solve.tsx          # 拍照解题
 │   │   ├── practice.tsx       # 练习（首页快捷卡入口）
 │   │   ├── profile.tsx        # 个人信息（左上角头像入口）
@@ -77,10 +81,10 @@ CS385-final-project/
 │   ├── lib/                   # api 客户端、认证上下文、类型、成绩暂存
 │   └── theme.ts               # 颜色、间距、字号 token
 ├── server/                    # Express API
-│   ├── prisma/schema.prisma   # 6 张表，可直接生成 ER 图
+│   ├── prisma/schema.prisma   # 9 张表，可直接生成 ER 图
 │   └── src/
-│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline
-│       ├── services/ai/       # provider / prompts / fallback / vision / outline / types
+│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline / search / documents / community
+│       ├── services/ai/       # provider / prompts / fallback / vision / outline / search / types
 │       ├── lib/srs.ts         # SM-2 纯函数
 │       └── middleware/        # 认证、统一错误处理
 └── docs/                      # 报告大纲、评分点核对表、方案与分工
@@ -157,6 +161,12 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | GET | `/stats` | 学习统计 |
 | POST | `/solve` | 上传题目图片（multipart），返回题干 / 分步讲解 / 答案 / 知识点 |
 | POST | `/outline` | 按卡组原文生成复习提纲 |
+| POST | `/search` | 在自己的卡组材料里检索，配了模型返回带出处的答案 |
+| GET | `/documents` | 我的文档列表（带预览与字数） |
+| POST | `/documents` | 保存提纲 / 检索结果为文档 |
+| GET | `/documents/:id` | 文档详情（含 Markdown 正文） |
+| PATCH | `/documents/:id` | 改文档标题 |
+| DELETE | `/documents/:id` | 删除文档（非本人返回 404） |
 | GET | `/community/questions` | 问题列表，支持 `filter=all\|unsolved\|mine` 与 `q` 关键词 |
 | POST | `/community/questions` | 提问 |
 | GET | `/community/questions/:id` | 问题详情与回答列表 |
@@ -198,9 +208,30 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 
 图片走内存，不写盘也不入库：只保留识别出的文字，省存储也避开隐私问题。DeepSeek 的 chat 模型不支持读图，要讲解得换成 glm-4v / qwen-vl 这类多模态模型。
 
+### 检索怎么做的
+
+检索是确定性的，模型只在最后一步负责组织语言，所以能测也能复现：
+
+1. 把问题切成检索词：英文按单词，中文按二元组（`动态路由` → `动态` `态路` `路由`），去掉「什么」「怎么」这类疑问词
+2. 在**当前用户自己的**卡组原文与题目里计分：命中的词越多、词越长，分数越高，同一词最多算 6 次
+3. 取原文每个卡组最多 2 条、题目最多 4 条，按分数排出片段，编号 `[1] [2] …`
+4. 配了模型就把片段交给它归纳成一段话，并要求在句末标出处编号；没配就直接返回片段列表
+5. 片段不够时说「资料里没有找到相关内容」，不让模型凭常识编
+
+文档里的 HTML 只有 `#`/`##`/`###`/`>`/`-` 五种标记，前端有个 30 行的渲染器对应，不引第三方 Markdown 库。
+
+### 导出
+
+提纲与检索结果都先转成 Markdown 再落库，`documents.content` 存的就是最终正文，所以导出不需要二次转换：
+
+| 平台 | 导出行为 |
+|---|---|
+| Web | Blob + a[download]，直接下 `.md` |
+| iOS / Android | 调系统分享面板（`Share.share`），可发微信、邮件或存文件 |
+
 ### 页面结构
 
-底部四个 Tab：首页、提纲、错题、社区。左上角圆形头像进个人信息（累计统计 + 近 7 天答题曲线），右上角只有设置。拍照解题与按卡组练习做成首页的两个快捷卡，不再占导航位。
+底部四个 Tab：首页、提纲、错题、社区。左上角圆形头像进个人信息（累计统计 + 近 7 天答题曲线），右上角只有设置。首页顶部是搜索框（进 AI 检索），下面三张快捷卡：拍照解题、开始练习、我的文档。
 
 设置页都是真接口：改昵称、改密码（验旧密码）、清空错题本、注销账号（级联删数据），危险操作要点两次才执行。
 

@@ -46,6 +46,9 @@ export default function RootLayout() {
           <Stack.Screen name="practice" options={{ headerShown: true, title: '问题' }} />
           <Stack.Screen name="community/new" options={{ headerShown: true, title: '提问' }} />
           <Stack.Screen name="community/[id]" options={{ headerShown: true, title: '问题详情' }} />
+          <Stack.Screen name="search" options={{ headerShown: true, title: '搜我的材料' }} />
+          <Stack.Screen name="documents/index" options={{ headerShown: true, title: '我的文档' }} />
+          <Stack.Screen name="documents/[id]" options={{ headerShown: true, title: '文档' }} />
           <Stack.Screen name="settings" options={{ headerShown: true, title: '设置' }} />
           <Stack.Screen name="profile" options={{ headerShown: true, title: '个人信息' }} />
         </Stack>

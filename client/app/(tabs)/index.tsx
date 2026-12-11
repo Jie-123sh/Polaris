@@ -55,6 +55,11 @@ export default function DeckListScreen() {
         subtitle={dueToday > 0 ? `今天有 ${dueToday} 道题该复习了` : '今天没有到期题目，可以新建卡组'}
       />
 
+      <Pressable style={styles.searchBar} onPress={() => router.push('/search')}>
+        <Text style={styles.searchIcon}>⌕</Text>
+        <Text style={styles.searchText}>搜我的材料，AI 给答案</Text>
+      </Pressable>
+
       <View style={styles.metrics}>
         <Metric label="卡组" value={stats?.decks ?? 0} />
         <Metric label="题目" value={stats?.cards ?? 0} />
@@ -71,6 +76,11 @@ export default function DeckListScreen() {
           <Text style={styles.quickIcon}>✏️</Text>
           <Text style={styles.quickTitle}>开始练习</Text>
           <Text style={styles.quickHint}>按卡组刷题</Text>
+        </Pressable>
+        <Pressable style={styles.quickCard} onPress={() => router.push('/documents')}>
+          <Text style={styles.quickIcon}>📄</Text>
+          <Text style={styles.quickTitle}>我的文档</Text>
+          <Text style={styles.quickHint}>提纲与检索记录</Text>
         </Pressable>
       </View>
 
@@ -130,6 +140,20 @@ function Metric({ label, value }: { label: string; value: number | string }) {
 }
 
 const styles = StyleSheet.create({
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.lg,
+    height: 44,
+    marginBottom: spacing.lg,
+  },
+  searchIcon: { fontSize: 16, color: colors.textMuted },
+  searchText: { fontSize: fontSize.caption, color: colors.textMuted },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   newButton: { height: 36, paddingHorizontal: spacing.lg },
   metrics: {

@@ -71,3 +71,25 @@ export function buildOutlinePrompt(title: string, sourceText: string): string {
     '"""',
   ].join('\n');
 }
+
+export const SEARCH_SYSTEM_PROMPT = [
+  '你是一个检索式问答助手，负责用用户自己的学习资料回答问题。',
+  '硬性要求：',
+  '1. 只能使用给定片段里的信息，不得引入片段以外的知识。',
+  '2. 用到的片段在句末标注编号，格式像这样：[1] 或 [2][3]，编号必须真的存在。',
+  '3. 片段不足以回答时，answer 直接写「资料里没有找到相关内容」，再用一句话说明还缺什么。',
+  '4. answer 不超过 150 字，不要分点罗列，写成能直接读的一段话。',
+  '5. 用户用中文问就用中文答，用英文问就用英文答。',
+  '6. 只输出 JSON，不要 Markdown 代码块，不要任何解释性前言。',
+].join('\n');
+
+export function buildSearchPrompt(query: string, passages: { index: number; source: string; text: string }[]): string {
+  return [
+    '片段列表：',
+    ...passages.map((p) => `[${p.index}]（来自「${p.source}」）${p.text}`),
+    '',
+    `用户问题：${query}`,
+    '输出格式（严格遵守，字段名不要改）：',
+    '{"answer":"回答正文，含 [n] 标注","used":[1,2]}',
+  ].join('\n');
+}
