@@ -1,0 +1,52 @@
+# dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# expo / react-native
+.expo/
+.expo-shared/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# native builds
+android/
+ios/
+
+# typescript / builds
+build/
+*.tsbuildinfo
+
+# database
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+prisma/migrations/dev.db*
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# editors / os
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# test
+coverage/
