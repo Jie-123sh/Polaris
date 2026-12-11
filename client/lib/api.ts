@@ -106,9 +106,37 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
+async function uploadRequest<T>(path: string, form: FormData): Promise<T> {
+  const token = await loadToken();
+  let response: Response;
+
+  try {
+    // Content-Type 留空，交给 fetch 自己带 boundary
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      body: form,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new ApiError(0, `连不上服务器（${API_BASE_URL}），检查后端是否启动`);
+  }
+
+  const text = await response.text();
+  const data = text ? (JSON.parse(text) as unknown) : null;
+
+  if (!response.ok) {
+    const message =
+      (data as { error?: { message?: string } } | null)?.error?.message ?? `请求失败（${response.status}）`;
+    throw new ApiError(response.status, message);
+  }
+
+  return data as T;
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload: <T>(path: string, form: FormData) => uploadRequest<T>(path, form),
 };

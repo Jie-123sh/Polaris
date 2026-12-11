@@ -1,6 +1,7 @@
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, ErrorText, Field, PageTitle, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import type { CardType, Deck } from '../../lib/types';
@@ -16,6 +17,44 @@ export default function NewDeckScreen() {
   const [types, setTypes] = useState<CardType[]>(['mc', 'blank']);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  // 拍一页讲义直接变成原文，省得手打
+  const importFromImage = async (fromCamera: boolean) => {
+    setError(null);
+    try {
+      if (fromCamera && Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          setError('没有相机权限，可以改成从相册选图');
+          return;
+        }
+      }
+
+      const picked = fromCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+      if (picked.canceled || !picked.assets?.[0]) return;
+
+      const asset = picked.assets[0];
+      const form = new FormData();
+      const file = (asset as { file?: File | null }).file;
+      if (file) {
+        form.append('file', file);
+      } else {
+        form.append('file', { uri: asset.uri, name: 'page.jpg', type: asset.mimeType ?? 'image/jpeg' } as unknown as Blob);
+      }
+
+      setPhotoBusy(true);
+      const res = await api.upload<{ question: string }>('/solve', form);
+      setSourceText(res.question);
+      if (!title.trim()) setTitle('图片材料');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '识别失败');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const toggleType = (type: CardType) => {
     setTypes((prev) => {
@@ -74,6 +113,15 @@ export default function NewDeckScreen() {
         />
       </View>
 
+      <View style={styles.photoRow}>
+        <Pressable style={styles.smallBtn} onPress={() => importFromImage(true)} disabled={photoBusy}>
+          <Text style={styles.smallBtnText}>{photoBusy ? '识别中…' : '拍照导入'}</Text>
+        </Pressable>
+        <Pressable style={styles.smallBtn} onPress={() => importFromImage(false)} disabled={photoBusy}>
+          <Text style={styles.smallBtnText}>从相册导入</Text>
+        </Pressable>
+      </View>
+
       <Text style={styles.label}>题目数量</Text>
       <View style={styles.chips}>
         {COUNT_OPTIONS.map((option) => (
@@ -122,6 +170,16 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
+  photoRow: { flexDirection: 'row', gap: spacing.sm, marginTop: -spacing.xs, marginBottom: spacing.md },
+  smallBtn: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  smallBtnText: { fontSize: fontSize.caption, color: colors.textMuted, fontWeight: '600' },
   chip: {
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,

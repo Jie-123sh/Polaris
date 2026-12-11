@@ -13,6 +13,8 @@ export const env = {
     baseUrl: process.env.AI_BASE_URL ?? '',
     apiKey: process.env.AI_API_KEY ?? '',
     model: process.env.AI_MODEL ?? 'deepseek-chat',
+    // 拍照解题要能读图的模型，和出题用的文本模型分开配
+    visionModel: process.env.AI_VISION_MODEL ?? process.env.AI_MODEL ?? 'gpt-4o-mini',
     enabled: Boolean(process.env.AI_API_KEY && process.env.AI_BASE_URL),
   },
 };

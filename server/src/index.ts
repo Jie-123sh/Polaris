@@ -6,7 +6,9 @@ import { attemptsRouter } from './routes/attempts';
 import { authRouter } from './routes/auth';
 import { cardsRouter } from './routes/cards';
 import { decksRouter } from './routes/decks';
+import { outlineRouter } from './routes/outline';
 import { reviewRouter } from './routes/review';
+import { solveRouter } from './routes/solve';
 import { statsRouter } from './routes/stats';
 import { wrongItemsRouter } from './routes/wrongItems';
 
@@ -22,9 +24,11 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/decks', decksRouter);
+  app.use('/api/outline', outlineRouter);
   app.use('/api/cards', cardsRouter);
   app.use('/api/attempts', attemptsRouter);
   app.use('/api/review', reviewRouter);
+  app.use('/api/solve', solveRouter);
   app.use('/api/wrong-items', wrongItemsRouter);
   app.use('/api/stats', statsRouter);
 

@@ -1,11 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Button, CardBox, Screen } from '../../components/ui';
-import { api } from '../../lib/api';
-import { useAuth } from '../../lib/auth';
-import type { Stats } from '../../lib/types';
-import { colors, fontSize, spacing } from '../../theme';
+import { Button, CardBox, Screen } from '../components/ui';
+import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import type { Stats } from '../lib/types';
+import { colors, fontSize, spacing } from '../theme';
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();

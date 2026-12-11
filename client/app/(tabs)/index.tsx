@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Empty, ErrorText, Loading, Screen } from '../../components/ui';
+import { Button, Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import type { DeckSummary, Stats } from '../../lib/types';
@@ -50,15 +50,10 @@ export default function DeckListScreen() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.hello}>Hi，{user?.nickname ?? '同学'}</Text>
-          <Text style={styles.sub}>
-            {dueToday > 0 ? `今天有 ${dueToday} 道题该复习了` : '今天没有到期题目，可以新建卡组'}
-          </Text>
-        </View>
-        <Button label="新建" onPress={() => router.push('/deck/new')} style={styles.newButton} />
-      </View>
+      <PageHeader
+        title={`Hi，${user?.nickname ?? '同学'}`}
+        subtitle={dueToday > 0 ? `今天有 ${dueToday} 道题该复习了` : '今天没有到期题目，可以新建卡组'}
+      />
 
       <View style={styles.metrics}>
         <Metric label="卡组" value={stats?.decks ?? 0} />
@@ -76,7 +71,10 @@ export default function DeckListScreen() {
         </Pressable>
       ) : null}
 
-      <Text style={styles.sectionTitle}>我的卡组</Text>
+      <View style={styles.sectionRow}>
+        <Text style={styles.sectionTitle}>我的卡组</Text>
+        <Button label="新建" onPress={() => router.push('/deck/new')} style={styles.newButton} />
+      </View>
       <ErrorText message={error} />
 
       {decks.length === 0 ? (
@@ -119,10 +117,8 @@ function Metric({ label, value }: { label: string; value: number | string }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
-  hello: { fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
-  sub: { marginTop: 2, fontSize: fontSize.caption, color: colors.textMuted },
-  newButton: { height: 40, paddingHorizontal: spacing.lg },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
+  newButton: { height: 36, paddingHorizontal: spacing.lg },
   metrics: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
@@ -146,7 +142,7 @@ const styles = StyleSheet.create({
   bannerTitle: { color: '#fff', fontSize: fontSize.body, fontWeight: '700' },
   bannerHint: { color: 'rgba(255,255,255,0.8)', fontSize: fontSize.caption, marginTop: 2 },
   bannerArrow: { color: '#fff', fontSize: 26, fontWeight: '300' },
-  sectionTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
+  sectionTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
   deckCard: {
     flexDirection: 'row',
     alignItems: 'center',

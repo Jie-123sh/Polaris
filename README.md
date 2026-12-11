@@ -34,6 +34,8 @@ CS385FZ Mobile Application Development · Final Project · Maynooth Internationa
 | 错题本 | 答错自动收录，累计错误次数，答对或手动标记后移除 |
 | 间隔重复 | SM-2 简化版，按对错调整下次出现的间隔 |
 | 学习统计 | 卡组数、题目数、正确率、最近 7 天答题量 |
+| 拍照解题 | 拍一张题或从相册选，识别题干后给分步讲解，可一键存成复习卡 |
+| 复习提纲 | 选一个卡组，把原文整理成「章节 → 要点」的提纲 |
 
 ## 技术栈
 
@@ -47,6 +49,8 @@ CS385FZ Mobile Application Development · Final Project · Maynooth Internationa
 | 校验 | zod | 请求体与 AI 返回都过 schema |
 | 认证 | jsonwebtoken + bcryptjs | Bearer token，密码 10 轮加盐 |
 | AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
+| OCR | tesseract.js（chi_sim + eng） | 没配视觉模型时兜底，只取文字不给讲解 |
+| 图片上传 | multer（内存存储） | 图片不落盘不入库，用完即回收 |
 | 测试 | Vitest | 覆盖 SM-2 算法 |
 
 ## 目录结构
@@ -57,9 +61,12 @@ CS385-final-project/
 │   ├── app/
 │   │   ├── _layout.tsx        # 根布局 + 登录守卫
 │   │   ├── (auth)/            # 登录、注册
-│   │   ├── (tabs)/            # 卡组列表、错题本、我的
+│   │   ├── (tabs)/            # 首页（卡组列表）、提纲、问题
 │   │   ├── deck/              # 新建卡组、卡组详情
 │   │   ├── quiz/[deckId]/     # 答题、成绩
+│   │   ├── solve.tsx          # 拍照解题
+│   │   ├── wrong.tsx          # 错题本（页面右上角入口）
+│   │   ├── settings.tsx       # 设置（页面右上角入口）
 │   │   └── review.tsx         # 今日复习
 │   ├── components/ui.tsx      # Button / Field / Card 等基础组件
 │   ├── lib/                   # api 客户端、认证上下文、类型、成绩暂存
@@ -67,8 +74,8 @@ CS385-final-project/
 ├── server/                    # Express API
 │   ├── prisma/schema.prisma   # 6 张表，可直接生成 ER 图
 │   └── src/
-│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats
-│       ├── services/ai/       # provider / prompts / fallback / types
+│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline
+│       ├── services/ai/       # provider / prompts / fallback / vision / outline / types
 │       ├── lib/srs.ts         # SM-2 纯函数
 │       └── middleware/        # 认证、统一错误处理
 └── docs/                      # 报告大纲、评分点核对表、方案与分工
@@ -139,6 +146,8 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | GET | `/wrong-items` | 错题本 |
 | POST | `/wrong-items/:id/resolve` | 标记已掌握 |
 | GET | `/stats` | 学习统计 |
+| POST | `/solve` | 上传题目图片（multipart），返回题干 / 分步讲解 / 答案 / 知识点 |
+| POST | `/outline` | 按卡组原文生成复习提纲 |
 
 错误统一返回 `{ "error": { "code": "...", "message": "..." } }`，HTTP 状态码区分 400 / 401 / 404 / 409 / 422 / 500。
 
@@ -164,6 +173,19 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 ### 降级生成器
 
 按标点切句 → 挑词 → 挖空造填空题 / 从词池取干扰项造选择题。质量远低于大模型，但保证没有 key 时全流程可用，演示和自动测试都依赖它。
+
+### 拍照解题两条路
+
+| 条件 | 走法 | 返回 |
+|---|---|---|
+| 配了 `AI_VISION_MODEL` | 图片转 base64 交给多模态模型 | 题干 + 分步讲解 + 答案 + 知识点 |
+| 没配或调用失败 | tesseract.js 本地 OCR（语言包 30MB，首次自动下载到 `server/.ocr/`） | 只有题干，`degraded: true` |
+
+图片走内存，不写盘也不入库：只保留识别出的文字，省存储也避开隐私问题。DeepSeek 的 chat 模型不支持读图，要讲解得换成 glm-4v / qwen-vl 这类多模态模型。
+
+### 页面结构
+
+底部三个 Tab：首页（卡组列表 + 今日复习）、提纲、问题（练习与拍照解题入口）。错题本和设置放在每个 Tab 页右上角，减少底部拥挤。
 
 ## 测试
 

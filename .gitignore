@@ -49,3 +49,6 @@ Thumbs.db
 
 # test
 coverage/
+
+# OCR 语言包（首次运行自动下载，30MB，不入库）
+server/.ocr/

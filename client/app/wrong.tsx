@@ -1,10 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Empty, ErrorText, Loading, Screen } from '../../components/ui';
-import { api } from '../../lib/api';
-import type { WrongItem } from '../../lib/types';
-import { colors, fontSize, radius, spacing } from '../../theme';
+import { Empty, ErrorText, Loading, Screen } from '../components/ui';
+import { api } from '../lib/api';
+import type { WrongItem } from '../lib/types';
+import { colors, fontSize, radius, spacing } from '../theme';
 
 export default function WrongListScreen() {
   const [items, setItems] = useState<WrongItem[]>([]);

@@ -10,6 +10,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fontSize, radius, spacing } from '../theme';
 
@@ -128,6 +129,34 @@ export function ErrorText({ message }: { message: string | null }) {
   );
 }
 
+/** 页面右上角的两个次要入口：错题本与设置 */
+export function TopActions() {
+  const router = useRouter();
+  return (
+    <View style={styles.topActions}>
+      <Pressable onPress={() => router.push('/wrong')} hitSlop={8} style={styles.topAction}>
+        <Text style={styles.topActionText}>错题</Text>
+      </Pressable>
+      <Pressable onPress={() => router.push('/settings')} hitSlop={8} style={styles.topAction}>
+        <Text style={styles.topActionText}>设置</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 带右侧入口的页头，各 Tab 页共用 */
+export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <View style={styles.pageHeader}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.title}>{title}</Text>
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      </View>
+      <TopActions />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingBottom: spacing.xxl },
@@ -175,4 +204,15 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   errorText: { color: colors.danger, fontSize: fontSize.caption, lineHeight: 18 },
+  pageHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.lg },
+  topActions: { flexDirection: 'row', gap: spacing.sm },
+  topAction: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  topActionText: { fontSize: fontSize.caption, fontWeight: '600', color: colors.textMuted },
 });
