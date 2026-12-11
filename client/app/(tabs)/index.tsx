@@ -84,7 +84,7 @@ export default function HomeScreen() {
                   {item.reason}
                 </Text>
                 {item.weakPoints.length > 0 ? (
-                  <Text style={styles.focusRowWeak} numberOfLines={1}>
+                  <Text style={styles.focusRowWeak} numberOfLines={2}>
                     错在：{item.weakPoints.join('；')}
                   </Text>
                 ) : null}

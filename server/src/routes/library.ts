@@ -118,15 +118,34 @@ async function loadWeakPoints(userId: string, deckIds: string[]): Promise<Map<st
     where: { userId, resolved: false, card: { deckId: { in: deckIds } } },
     orderBy: { wrongCount: 'desc' },
     take: 200,
-    select: { card: { select: { prompt: true, deckId: true } } },
+    select: { card: { select: { prompt: true, answer: true, type: true, deckId: true } } },
   });
 
   for (const item of wrongItems) {
     const list = map.get(item.card.deckId) ?? [];
-    if (list.length < 3) list.push(trim(item.card.prompt, 26));
+    if (list.length < 3) list.push(describeWeakCard(item.card));
     map.set(item.card.deckId, list);
   }
   return map;
+}
+
+// 填空题的题干本身就是挖了空的句子，直接显示会变成「常与 ____ 一起用」这种半截话，
+// 把空用正确答案补回去，读起来才是「错在哪」而不是「有个洞」
+function describeWeakCard(card: { prompt: string; answer: string; type: string }): string {
+  const filled =
+    card.type === 'blank' && card.answer
+      ? card.prompt.replace(/_{2,}/g, `「${card.answer}」`)
+      : card.prompt;
+  return clampText(filled, 30);
+}
+
+// 截断时不能切在「」中间，否则屏幕上会出现一对空引号
+function clampText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let cut = text.slice(0, max);
+  const open = cut.lastIndexOf('「');
+  if (open !== -1 && cut.indexOf('」', open) === -1) cut = cut.slice(0, open);
+  return cut.trimEnd() + '…';
 }
 
 // 从提纲正文里抽小节标题，让复习方向能指到「第几节」而不是「整篇」
