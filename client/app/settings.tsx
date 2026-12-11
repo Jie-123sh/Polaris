@@ -202,7 +202,7 @@ export default function SettingsScreen() {
         </View>
         <Pressable
           style={styles.item}
-          onPress={() => Linking.openURL('https://github.com/Jie-123sh/QuizForge')}
+          onPress={() => Linking.openURL('https://github.com/Jie-123sh/Qraft')}
         >
           <Text style={styles.itemLabel}>源码仓库</Text>
           <Text style={styles.itemValue}>GitHub ›</Text>
