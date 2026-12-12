@@ -45,7 +45,7 @@ export default function DocumentsScreen() {
       <ErrorText message={error} />
 
       {documents.length === 0 ? (
-        <Empty title="还没有文档" hint="在「提纲」页生成后点保存，或搜索完点「存为文档」" />
+        <Empty title="还没有文档" hint="在「我的库」页生成后点保存，或搜索完点「存为文档」" />
       ) : (
         documents.map((doc) => (
           <Pressable
