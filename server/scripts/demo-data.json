@@ -1,0 +1,518 @@
+{
+  "capturedAt": "2026-12-12T14:46:06.311Z",
+  "user": {
+    "id": "cmxio7vry0000uuk0wzfhr5un",
+    "email": "demo@mu.ie",
+    "nickname": "揭仕涵",
+    "password": "demo1234"
+  },
+  "decks": [
+    {
+      "id": "cmxioaqdk0001uulk9k24svy6",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "title": "React Hooks 基础",
+      "sourceText": "React Hooks 允许函数组件使用状态和生命周期能力。useState 返回一个状态值和更新函数，更新函数触发重新渲染。useEffect 在渲染提交后执行副作用，依赖数组决定何时重新运行，空数组表示只在挂载时执行一次。useMemo 缓存计算结果，避免每次渲染重复计算昂贵值。useCallback 缓存函数引用，常与 React.memo 配合减少子组件重渲染。Hooks 只能在函数组件顶层调用，不能放在条件语句或循环里。",
+      "createdAt": "2026-12-11T07:37:09.896Z",
+      "updatedAt": "2026-12-11T07:37:09.896Z"
+    },
+    {
+      "id": "cmxiry2vb0006uu5ss94klh5e",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "title": "MySQL 索引与执行计划",
+      "sourceText": "MySQL 索引与执行计划\n索引结构\nInnoDB 用 B+ 树，非叶子节点只存键，叶子节点存数据并互相链接\n聚簇索引按主键组织数据，二级索引的叶子存主键值，要回表才能取到整行\n联合索引与最左前缀\n联合索引 (a, b, c) 能用于 a、a+b、a+b+c 的条件，跳过 a 就用不上\n范围查询之后的列无法继续用于索引定位，例如 a = 1 and b > 2 and c = 3\n执行计划\nEXPLAIN 的 type 从好到差大致是 const、ref、range、index、ALL\nExtra 里出现 Using filesort 或 Using temporary，说明排序或分组没走索引\n覆盖索引指查询的列都在索引里，Extra 显示 Using index，不需要回表",
+      "createdAt": "2026-12-11T09:19:18.023Z",
+      "updatedAt": "2026-12-11T09:19:18.023Z"
+    }
+  ],
+  "cards": [
+    {
+      "id": "cmxioaqdm0002uulkea6fz6aa",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "type": "mc",
+      "prompt": "useEffect 的依赖数组写成空数组 [] 时，副作用什么时候执行？",
+      "options": "[\"每次渲染后都执行\",\"只在挂载时执行一次\",\"只在卸载时执行\",\"依赖变化时才执行\"]",
+      "answer": "只在挂载时执行一次",
+      "explanation": "空数组表示没有依赖，React 认为它永远不会变，所以只在首次挂载后跑一次。省略依赖数组才是每次渲染后都跑。",
+      "easiness": 2.3,
+      "intervalDays": 3,
+      "repetitions": 2,
+      "dueAt": "2026-12-14T10:42:46.979Z",
+      "lastReviewedAt": "2026-12-11T10:42:46.979Z",
+      "createdAt": "2026-12-11T07:37:09.899Z"
+    },
+    {
+      "id": "cmxioaqdm0003uulk529em7d1",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "type": "blank",
+      "prompt": "setTimeout 的回调里读到的 state 总是旧值，原因是回调查到了当次渲染的哪个东西？",
+      "options": "[\"props 快照\",\"state 值\",\"ref 对象\",\"DOM 节点\"]",
+      "answer": "state 值",
+      "explanation": "回调闭包捕获的是当次渲染的 state 变量，后续更新产生的是新的变量和新渲染，旧闭包里的值不变。",
+      "easiness": 2.3,
+      "intervalDays": 3,
+      "repetitions": 2,
+      "dueAt": "2026-12-14T10:42:46.979Z",
+      "lastReviewedAt": "2026-12-11T10:42:46.979Z",
+      "createdAt": "2026-12-11T07:37:09.899Z"
+    },
+    {
+      "id": "cmxioaqdm0004uulkx4e02tzf",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "type": "mc",
+      "prompt": "副作用返回的清理函数什么时候被调用？",
+      "options": "[\"只在组件卸载时\",\"每次渲染后立即\",\"下一次副作用执行前和组件卸载时\",\"组件挂载前\"]",
+      "answer": "下一次副作用执行前和组件卸载时",
+      "explanation": "React 在跑下一次副作用之前先调用上一次的清理函数，卸载时再调用最后一次，所以订阅不会重复注册。",
+      "easiness": 2.3,
+      "intervalDays": 1,
+      "repetitions": 0,
+      "dueAt": "2026-12-12T10:42:46.979Z",
+      "lastReviewedAt": "2026-12-11T10:42:46.979Z",
+      "createdAt": "2026-12-11T07:37:09.899Z"
+    },
+    {
+      "id": "cmxioaqdm0005uulkxqppcdig",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "type": "blank",
+      "prompt": "依赖数组里放对象或函数，每次渲染都是新的 ____，副作用会反复触发。",
+      "options": null,
+      "answer": "引用",
+      "explanation": "React 用 Object.is 比较依赖项，对象和函数每次渲染都是新引用，比较结果永远不相等。",
+      "easiness": 2.1,
+      "intervalDays": 1,
+      "repetitions": 0,
+      "dueAt": "2026-12-12T10:42:46.979Z",
+      "lastReviewedAt": "2026-12-11T10:42:46.979Z",
+      "createdAt": "2026-12-11T07:37:09.899Z"
+    },
+    {
+      "id": "cmxioaqdm0006uulkdr9lwe0o",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "type": "mc",
+      "prompt": "想在回调里读到最新值又不想加依赖，可以用 ____ 存一份。",
+      "options": "[\"Hooks\",\"允许函数\",\"组件使用\",\"React\"]",
+      "answer": "useRef",
+      "explanation": "useRef 返回的对象在整个组件生命周期里是同一个，改 current 不触发重新渲染，适合放定时器句柄或最新值。",
+      "easiness": 2.3,
+      "intervalDays": 1,
+      "repetitions": 1,
+      "dueAt": "2026-12-12T10:42:46.979Z",
+      "lastReviewedAt": "2026-12-11T10:42:46.979Z",
+      "createdAt": "2026-12-11T07:37:09.899Z"
+    },
+    {
+      "id": "cmxioaqdm0007uulkuacb10dh",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "type": "blank",
+      "prompt": "订阅、定时器、事件监听必须在清理函数里撤销，否则会重复 ____。",
+      "options": null,
+      "answer": "注册",
+      "explanation": "清理函数是撤销副作用的唯一时机，漏掉就会在下一次副作用执行时叠加一份新的订阅。",
+      "easiness": 2.3,
+      "intervalDays": 1,
+      "repetitions": 1,
+      "dueAt": "2026-12-12T10:42:46.979Z",
+      "lastReviewedAt": "2026-12-11T10:42:46.979Z",
+      "createdAt": "2026-12-11T07:37:09.899Z"
+    },
+    {
+      "id": "cmxiry2vf0007uu5sszz9k2ey",
+      "deckId": "cmxiry2vb0006uu5ss94klh5e",
+      "type": "mc",
+      "prompt": "InnoDB 的二级索引叶子节点存的是什么？",
+      "options": "[\"整行数据\",\"主键值\",\"索引键与整行\",\"页号\"]",
+      "answer": "主键值",
+      "explanation": "二级索引叶子只存主键值，取整行要按主键再查一次聚簇索引，也就是回表。",
+      "easiness": 2.5,
+      "intervalDays": 0,
+      "repetitions": 0,
+      "dueAt": "2026-12-11T09:19:18.026Z",
+      "lastReviewedAt": null,
+      "createdAt": "2026-12-11T09:19:18.027Z"
+    },
+    {
+      "id": "cmxiry2vf0008uu5sqbza3f2q",
+      "deckId": "cmxiry2vb0006uu5ss94klh5e",
+      "type": "blank",
+      "prompt": "EXPLAIN 的 type 为 ____ 表示全表扫描，是最差的一档。",
+      "options": null,
+      "answer": "ALL",
+      "explanation": "type 从好到差大致是 const、ref、range、index、ALL，ALL 即全表扫描。",
+      "easiness": 2.5,
+      "intervalDays": 0,
+      "repetitions": 0,
+      "dueAt": "2026-12-11T09:19:18.026Z",
+      "lastReviewedAt": null,
+      "createdAt": "2026-12-11T09:19:18.027Z"
+    },
+    {
+      "id": "cmxiry2vf0009uu5sa94onwzn",
+      "deckId": "cmxiry2vb0006uu5ss94klh5e",
+      "type": "mc",
+      "prompt": "联合索引 (a, b, c) 下，条件只有 b = 1 时能不能用上这个索引？",
+      "options": "[\"能，三列都用上\",\"能，只用 b 这一列\",\"用不上，跳过了最左列 a\",\"取决于数据量\"]",
+      "answer": "用不上，跳过了最左列 a",
+      "explanation": "联合索引按 a、b、c 的顺序排列，不提供 a 就无法定位，这叫最左前缀原则。",
+      "easiness": 2.5,
+      "intervalDays": 0,
+      "repetitions": 0,
+      "dueAt": "2026-12-11T09:19:18.026Z",
+      "lastReviewedAt": null,
+      "createdAt": "2026-12-11T09:19:18.027Z"
+    },
+    {
+      "id": "cmxiry2vf000auu5sbps1d68e",
+      "deckId": "cmxiry2vb0006uu5ss94klh5e",
+      "type": "blank",
+      "prompt": "范围查询之后的列无法继续用于索引 ____，例如 b > 2 之后的 c。",
+      "options": null,
+      "answer": "定位",
+      "explanation": "范围条件让后续列失去有序性，只能过滤而不能定位，索引利用率下降。",
+      "easiness": 2.5,
+      "intervalDays": 0,
+      "repetitions": 0,
+      "dueAt": "2026-12-11T09:19:18.026Z",
+      "lastReviewedAt": null,
+      "createdAt": "2026-12-11T09:19:18.027Z"
+    },
+    {
+      "id": "cmxiry2vf000buu5sp7l2jjoq",
+      "deckId": "cmxiry2vb0006uu5ss94klh5e",
+      "type": "mc",
+      "prompt": "EXPLAIN 的 Extra 出现 Using index，说明这次查询做了什么？",
+      "options": "[\"走了全表扫描\",\"用了覆盖索引，不需要回表\",\"建了临时表\",\"排序没走索引\"]",
+      "answer": "用了覆盖索引，不需要回表",
+      "explanation": "查询要的列都在索引里，引擎读完索引就能返回，不必回到聚簇索引取整行。",
+      "easiness": 2.5,
+      "intervalDays": 0,
+      "repetitions": 0,
+      "dueAt": "2026-12-11T09:19:18.026Z",
+      "lastReviewedAt": null,
+      "createdAt": "2026-12-11T09:19:18.027Z"
+    }
+  ],
+  "documents": [
+    {
+      "id": "cmxiry2un0002uu5s07q5mu7a",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "kind": "outline",
+      "subject": "React Native",
+      "title": "React Hooks 的依赖与闭包",
+      "content": "# React Hooks 的依赖与闭包\n\n## useEffect 的依赖数组\n- 空数组只在挂载时跑一次，省略则每次渲染后都跑\n- 只写部分依赖会读到旧值，这类问题在计时器和订阅里最常见\n- 依赖里放对象或函数，每次渲染都是新引用，副作用会反复触发\n\n## 闭包捕获\n- 回调捕获的是当次渲染的 state，setTimeout 里读到的是旧值\n- 用函数式更新 setCount(c => c + 1) 可以绕开旧值问题\n- 需要读最新值又不想加依赖时，用 useRef 存一份\n\n## 清理函数\n- 返回的函数在下一次副作用执行前和卸载时调用\n- 订阅、定时器、事件监听必须在清理函数里撤销，否则会重复注册",
+      "createdAt": "2026-12-11T09:19:17.999Z",
+      "updatedAt": "2026-12-11T09:19:17.999Z"
+    },
+    {
+      "id": "cmxiry2uw0004uu5s3h8thpye",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxiry2vb0006uu5ss94klh5e",
+      "kind": "outline",
+      "subject": "MySQL",
+      "title": "MySQL 索引与执行计划",
+      "content": "# MySQL 索引与执行计划\n\n## 索引结构\n- InnoDB 用 B+ 树，非叶子节点只存键，叶子节点存数据并互相链接\n- 聚簇索引按主键组织数据，二级索引的叶子存主键值，要回表才能取到整行\n\n## 联合索引与最左前缀\n- 联合索引 (a, b, c) 能用于 a、a+b、a+b+c 的条件，跳过 a 就用不上\n- 范围查询之后的列无法继续用于索引定位，例如 a = 1 and b > 2 and c = 3\n\n## 执行计划\n- EXPLAIN 的 type 从好到差大致是 const、ref、range、index、ALL\n- Extra 里出现 Using filesort 或 Using temporary，说明排序或分组没走索引\n- 覆盖索引指查询的列都在索引里，Extra 显示 Using index，不需要回表",
+      "createdAt": "2026-12-11T09:19:18.008Z",
+      "updatedAt": "2026-12-11T09:19:18.028Z"
+    }
+  ],
+  "attempts": [
+    {
+      "id": "cmxipp2s20002uugorsl2s2xb",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "score": 0,
+      "total": 1,
+      "startedAt": "2026-12-11T08:16:18.770Z",
+      "finishedAt": "2026-12-11T08:16:18.759Z"
+    },
+    {
+      "id": "cmxipp6w90007uugo0ws1btci",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "score": 0,
+      "total": 1,
+      "startedAt": "2026-12-11T08:16:24.106Z",
+      "finishedAt": "2026-12-11T08:16:24.102Z"
+    },
+    {
+      "id": "cmxipp9ja000cuugo6cibkb9b",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "score": 1,
+      "total": 1,
+      "startedAt": "2026-12-11T08:16:27.527Z",
+      "finishedAt": "2026-12-11T08:16:27.522Z"
+    },
+    {
+      "id": "cmxippc60000fuugoyjj2ek8a",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "score": 0,
+      "total": 1,
+      "startedAt": "2026-12-11T08:16:30.937Z",
+      "finishedAt": "2026-12-11T08:16:30.932Z"
+    },
+    {
+      "id": "cmxirypdq000duu5s19cznbdg",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "score": 4,
+      "total": 6,
+      "startedAt": "2026-12-11T09:19:47.199Z",
+      "finishedAt": "2026-12-11T09:19:47.187Z"
+    },
+    {
+      "id": "cmxiuxft6000fuuco9je1i9jn",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "deckId": "cmxioaqdk0001uulk9k24svy6",
+      "score": 4,
+      "total": 6,
+      "startedAt": "2026-12-11T10:42:46.986Z",
+      "finishedAt": "2026-12-11T10:42:46.979Z"
+    }
+  ],
+  "answers": [
+    {
+      "id": "cmxipp2s30003uugo41lvsl50",
+      "attemptId": "cmxipp2s20002uugorsl2s2xb",
+      "cardId": "cmxioaqdm0002uulkea6fz6aa",
+      "given": "React",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T08:16:18.771Z"
+    },
+    {
+      "id": "cmxipp6wa0008uugo87qx4azb",
+      "attemptId": "cmxipp6w90007uugo0ws1btci",
+      "cardId": "cmxioaqdm0003uulk529em7d1",
+      "given": "1",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T08:16:24.106Z"
+    },
+    {
+      "id": "cmxipp9jb000duugo22gmq6uy",
+      "attemptId": "cmxipp9ja000cuugo6cibkb9b",
+      "cardId": "cmxioaqdm0004uulkx4e02tzf",
+      "given": "useEffect",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T08:16:27.527Z"
+    },
+    {
+      "id": "cmxippc61000guugoek9c6h2a",
+      "attemptId": "cmxippc60000fuugoyjj2ek8a",
+      "cardId": "cmxioaqdm0005uulkxqppcdig",
+      "given": "1",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T08:16:30.937Z"
+    },
+    {
+      "id": "cmxirypdr000euu5sfk32lnkv",
+      "attemptId": "cmxirypdq000duu5s19cznbdg",
+      "cardId": "cmxioaqdm0002uulkea6fz6aa",
+      "given": "Hooks",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T09:19:47.200Z"
+    },
+    {
+      "id": "cmxirypdr000fuu5s657f866e",
+      "attemptId": "cmxirypdq000duu5s19cznbdg",
+      "cardId": "cmxioaqdm0003uulk529em7d1",
+      "given": "useState",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T09:19:47.200Z"
+    },
+    {
+      "id": "cmxirypdr000guu5s8sqsyyp4",
+      "attemptId": "cmxirypdq000duu5s19cznbdg",
+      "cardId": "cmxioaqdm0004uulkx4e02tzf",
+      "given": "useEffect",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T09:19:47.200Z"
+    },
+    {
+      "id": "cmxirypdr000huu5srvkbbydt",
+      "attemptId": "cmxirypdq000duu5s19cznbdg",
+      "cardId": "cmxioaqdm0005uulkxqppcdig",
+      "given": "useMemo",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T09:19:47.200Z"
+    },
+    {
+      "id": "cmxirypdr000iuu5sdju8rwxj",
+      "attemptId": "cmxirypdq000duu5s19cznbdg",
+      "cardId": "cmxioaqdm0006uulkdr9lwe0o",
+      "given": "（不确定）",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T09:19:47.200Z"
+    },
+    {
+      "id": "cmxirypdr000juu5s40g8xfh6",
+      "attemptId": "cmxirypdq000duu5s19cznbdg",
+      "cardId": "cmxioaqdm0007uulkuacb10dh",
+      "given": "（不确定）",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T09:19:47.200Z"
+    },
+    {
+      "id": "cmxiuxft6000guucol27zdb47",
+      "attemptId": "cmxiuxft6000fuuco9je1i9jn",
+      "cardId": "cmxioaqdm0002uulkea6fz6aa",
+      "given": "只在挂载时执行一次",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T10:42:46.987Z"
+    },
+    {
+      "id": "cmxiuxft6000huucox9ts9bv3",
+      "attemptId": "cmxiuxft6000fuuco9je1i9jn",
+      "cardId": "cmxioaqdm0003uulk529em7d1",
+      "given": "state 值",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T10:42:46.987Z"
+    },
+    {
+      "id": "cmxiuxft6000iuuco80l8eo9h",
+      "attemptId": "cmxiuxft6000fuuco9je1i9jn",
+      "cardId": "cmxioaqdm0004uulkx4e02tzf",
+      "given": "只在组件卸载时",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T10:42:46.987Z"
+    },
+    {
+      "id": "cmxiuxft6000juucoisarb4dr",
+      "attemptId": "cmxiuxft6000fuuco9je1i9jn",
+      "cardId": "cmxioaqdm0005uulkxqppcdig",
+      "given": "值",
+      "isCorrect": false,
+      "createdAt": "2026-12-11T10:42:46.987Z"
+    },
+    {
+      "id": "cmxiuxft6000kuuco5ysok819",
+      "attemptId": "cmxiuxft6000fuuco9je1i9jn",
+      "cardId": "cmxioaqdm0006uulkdr9lwe0o",
+      "given": "useRef",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T10:42:46.987Z"
+    },
+    {
+      "id": "cmxiuxft6000luuco8d97l9od",
+      "attemptId": "cmxiuxft6000fuuco9je1i9jn",
+      "cardId": "cmxioaqdm0007uulkuacb10dh",
+      "given": "注册",
+      "isCorrect": true,
+      "createdAt": "2026-12-11T10:42:46.987Z"
+    }
+  ],
+  "wrongItems": [
+    {
+      "id": "cmxipp2s40005uugoh3894o3f",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "cardId": "cmxioaqdm0002uulkea6fz6aa",
+      "wrongCount": 1,
+      "lastWrongAt": "2026-12-11T08:16:18.759Z",
+      "resolved": true
+    },
+    {
+      "id": "cmxipp6wa000auugosvi8yinz",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "cardId": "cmxioaqdm0003uulk529em7d1",
+      "wrongCount": 1,
+      "lastWrongAt": "2026-12-11T08:16:24.102Z",
+      "resolved": true
+    },
+    {
+      "id": "cmxiuxft7000nuucop87qv6cp",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "cardId": "cmxioaqdm0004uulkx4e02tzf",
+      "wrongCount": 1,
+      "lastWrongAt": "2026-12-11T10:42:46.979Z",
+      "resolved": false
+    },
+    {
+      "id": "cmxippc61000iuugogvxrfkgn",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "cardId": "cmxioaqdm0005uulkxqppcdig",
+      "wrongCount": 2,
+      "lastWrongAt": "2026-12-11T10:42:46.979Z",
+      "resolved": false
+    },
+    {
+      "id": "cmxirypdv000luu5sqodwnfyw",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "cardId": "cmxioaqdm0006uulkdr9lwe0o",
+      "wrongCount": 1,
+      "lastWrongAt": "2026-12-11T09:19:47.187Z",
+      "resolved": true
+    },
+    {
+      "id": "cmxirypdy000nuu5sj1llpq5y",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "cardId": "cmxioaqdm0007uulkuacb10dh",
+      "wrongCount": 1,
+      "lastWrongAt": "2026-12-11T09:19:47.187Z",
+      "resolved": true
+    }
+  ],
+  "questions": [
+    {
+      "id": "cmxiv0unu0001uur018xnuyoj",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "title": "翻页动画用哪个库比较稳？",
+      "body": "想做一个像卡片翻面的效果，reanimated 和 moti 哪个坑少一点？rn 0.7x 环境下。",
+      "resolved": false,
+      "createdAt": "2026-12-11T10:45:26.202Z",
+      "updatedAt": "2026-12-11T10:45:26.202Z"
+    },
+    {
+      "id": "cmxiv0uo00003uur08roa76w1",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "title": "Prisma 报 EPERM: operation not permitted 怎么处理？",
+      "body": "npx prisma generate 报这个错，提示某个 dll 被占用。关掉编辑器也没用，是不是必须把 dev 服务停掉？",
+      "resolved": false,
+      "createdAt": "2026-12-11T10:45:26.208Z",
+      "updatedAt": "2026-12-11T10:45:26.208Z"
+    },
+    {
+      "id": "cmxiv0uoc0007uur0hofk9mcm",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "title": "useEffect 在开发模式下为什么会执行两次？",
+      "body": "开发模式下 useEffect 跑两遍，日志也打两次。代码没写错，生产环境正常吗？",
+      "resolved": true,
+      "createdAt": "2026-12-11T10:45:26.220Z",
+      "updatedAt": "2026-12-11T10:45:26.234Z"
+    },
+    {
+      "id": "cmxiv0uov000buur0qfk7ap1w",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "title": "Expo Router 的 (tabs) 目录括号是什么意思？",
+      "body": "app/(tabs)/index.tsx 这个括号是干什么的？会不会出现在 URL 里？",
+      "resolved": true,
+      "createdAt": "2026-12-11T10:45:26.240Z",
+      "updatedAt": "2026-12-11T10:45:26.252Z"
+    }
+  ],
+  "questionAnswers": [
+    {
+      "id": "cmxiv0uo60005uur0ny8qx28q",
+      "questionId": "cmxiv0uo00003uur08roa76w1",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "body": "是。query engine 的 dll 在服务运行期间被加载着，generate 要覆盖它就失败。先停 dev 进程再 generate，完事再起。",
+      "accepted": false,
+      "createdAt": "2026-12-11T10:45:26.214Z"
+    },
+    {
+      "id": "cmxiv0uoi0009uur0ohwwd2ck",
+      "questionId": "cmxiv0uoc0007uur0hofk9mcm",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "body": "React 18 的 StrictMode 会故意重复挂载一次组件，用来暴露没清理干净的副作用。生产构建不会重复。",
+      "accepted": true,
+      "createdAt": "2026-12-11T10:45:26.226Z"
+    },
+    {
+      "id": "cmxiv0up1000duur0asllzum5",
+      "questionId": "cmxiv0uov000buur0qfk7ap1w",
+      "userId": "cmxio7vry0000uuk0wzfhr5un",
+      "body": "括号是路由分组，只影响文件结构，不进 URL。所以 (tabs)/index 的实际路径就是 /。",
+      "accepted": true,
+      "createdAt": "2026-12-11T10:45:26.246Z"
+    }
+  ]
+}
