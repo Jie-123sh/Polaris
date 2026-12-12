@@ -115,7 +115,7 @@ export default function SolveScreen() {
 
   return (
     <Screen>
-      <PageTitle title="拍一道题" subtitle="识别题干 → 分步讲解 → 顺手存成复习卡" />
+      <PageTitle title="拍一道题" subtitle="识别题干 → 分步讲解 → 顺手存成一张卡" />
 
       <ErrorText message={error} />
 
@@ -189,7 +189,7 @@ export default function SolveScreen() {
           ) : null}
 
           <Button
-            label={saving ? '正在生成…' : '存成复习卡'}
+            label={saving ? '正在生成…' : '存成一张卡'}
             onPress={saveAsDeck}
             loading={saving}
             variant="ghost"

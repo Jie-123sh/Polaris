@@ -53,7 +53,7 @@ export default function PracticeScreen() {
       <Pressable style={styles.solveCard} onPress={() => router.push('/solve')}>
         <View style={{ flex: 1 }}>
           <Text style={styles.solveTitle}>拍照解题</Text>
-          <Text style={styles.solveHint}>拍一张题，识别后给分步讲解，能直接存成复习卡</Text>
+          <Text style={styles.solveHint}>拍一张题，识别后给分步讲解，能直接存成一张卡</Text>
         </View>
         <Text style={styles.arrow}>›</Text>
       </Pressable>
