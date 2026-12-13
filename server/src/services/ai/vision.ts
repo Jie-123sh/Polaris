@@ -48,7 +48,8 @@ export async function analyzeImage(buffer: Buffer, mime: string): Promise<SolveR
 // 拍讲义/课件只是要把字抄下来，不能走解题那套（会把正文改写成「题干 + 答案」）
 export interface ExtractResult {
   text: string;
-  provider: 'vision' | 'ocr';
+  provider: 'vision' | 'ocr' | 'document';
+  kind?: 'pdf' | 'docx' | 'pptx';
 }
 
 const extractSchema = z.object({ text: z.string().trim().min(1) });
