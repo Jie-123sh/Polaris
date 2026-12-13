@@ -39,7 +39,6 @@ export default function NewQuestionScreen() {
   return (
     <Screen>
       <Text style={styles.hint}>写清楚你卡在哪一步、已经试过什么，回答会快很多。</Text>
-      <ErrorText message={error} />
       <Field
         label="标题"
         value={title}
@@ -55,6 +54,7 @@ export default function NewQuestionScreen() {
         multiline
         style={styles.bodyInput}
       />
+      <ErrorText message={error} />
       <Button label="发布" onPress={submit} loading={busy} />
     </Screen>
   );
@@ -62,5 +62,5 @@ export default function NewQuestionScreen() {
 
 const styles = StyleSheet.create({
   hint: { marginBottom: spacing.lg, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 19 },
-  bodyInput: { minHeight: 180, textAlignVertical: 'top' },
+  bodyInput: { minHeight: 140, textAlignVertical: 'top' },
 });

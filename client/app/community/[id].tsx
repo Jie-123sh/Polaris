@@ -13,6 +13,7 @@ export default function QuestionDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -35,13 +36,13 @@ export default function QuestionDetailScreen() {
   const reply = async () => {
     if (!draft.trim()) return;
     setBusy(true);
-    setError(null);
+    setReplyError(null);
     try {
       await api.post(`/community/questions/${id}/answers`, { body: draft.trim() });
       setDraft('');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '回答失败');
+      setReplyError(e instanceof Error ? e.message : '回答失败');
     } finally {
       setBusy(false);
     }
@@ -112,6 +113,7 @@ export default function QuestionDetailScreen() {
 
       <View style={styles.replyBox}>
         <Text style={styles.replyLabel}>写回答</Text>
+        <ErrorText message={replyError} />
         <TextInput
           value={draft}
           onChangeText={setDraft}
