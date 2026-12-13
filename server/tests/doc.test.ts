@@ -63,4 +63,14 @@ describe('readDocText', () => {
     const text = await readDocText(buf, 'docx');
     expect(text).toBe('标题\n\n正文');
   });
+
+  it('文件坏了抛 422 而不是让进程报 500', async () => {
+    const buf = Buffer.from('这不是 zip');
+    await expect(readDocText(buf, 'docx')).rejects.toMatchObject({ status: 422, code: 'DOC_UNREADABLE' });
+  });
+
+  it('改后缀名的 PDF 抛 422 而不是让进程报 500', async () => {
+    const buf = Buffer.from('not a pdf');
+    await expect(readDocText(buf, 'pdf')).rejects.toMatchObject({ status: 422, code: 'DOC_UNREADABLE' });
+  });
 });

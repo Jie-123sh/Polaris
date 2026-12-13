@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 
 export class ApiError extends Error {
@@ -35,6 +36,17 @@ export function errorHandler(
 ): void {
   if (err instanceof ApiError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    return;
+  }
+  // multer 的超限、字段名不对都抛自己的错误类型，不接的话用户只看到「服务器内部错误」
+  if (err instanceof MulterError) {
+    const isSize = err.code === 'LIMIT_FILE_SIZE';
+    res.status(isSize ? 413 : 400).json({
+      error: {
+        code: isSize ? 'FILE_TOO_LARGE' : 'UPLOAD_REJECTED',
+        message: isSize ? '文件超过 20 MB，换个小一点的，或只截取要用的章节' : `上传失败：${err.message}`,
+      },
+    });
     return;
   }
   if (err instanceof ZodError) {

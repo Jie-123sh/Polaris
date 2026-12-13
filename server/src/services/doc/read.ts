@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import JSZip from 'jszip';
+import { ApiError } from '../../middleware/error';
 
 /**
  * 文档抽文：PDF 与 Office（docx/pptx）走的都是本地解析，不花模型钱、也不受视觉模型抽风影响。
@@ -28,8 +29,15 @@ export function detectDocKind(filename: string, mime: string): DocKind | LegacyK
 
 /** 返回抽出来的纯文本；抽不出东西返回空串，由调用方决定报错文案 */
 export async function readDocText(buffer: Buffer, kind: DocKind): Promise<string> {
-  const raw = kind === 'pdf' ? await readPdf(buffer) : await readOoxml(buffer, kind);
-  return tidy(raw);
+  try {
+    const raw = kind === 'pdf' ? await readPdf(buffer) : await readOoxml(buffer, kind);
+    return tidy(raw);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    // docx/pptx 本质是 zip，文件坏了或后缀名对不上时 JSZip 会直接抛
+    const what = kind === 'pdf' ? 'PDF' : kind === 'docx' ? 'Word 文件' : 'PPT 文件';
+    throw new ApiError(422, 'DOC_UNREADABLE', `这个 ${what} 打不开，可能已损坏或后缀名不对。换个文件，或直接把内容贴成文字`);
+  }
 }
 
 async function readPdf(buffer: Buffer): Promise<string> {
@@ -41,14 +49,23 @@ async function readPdf(buffer: Buffer): Promise<string> {
   ) => Promise<typeof import('pdfjs-dist/legacy/build/pdf.mjs')>;
   const pdfjs = await importEsm(pathToFileURL(entry).href);
 
-  const doc = await pdfjs.getDocument({
-    data: new Uint8Array(buffer),
-    // 中文 PDF 常有内置字体子集，不给 cMap 会抽出一堆空白
-    cMapUrl: cmaps,
-    cMapPacked: true,
-    useSystemFonts: true,
-    isEvalSupported: false,
-  }).promise;
+  let doc: Awaited<ReturnType<typeof pdfjs.getDocument>['promise']>;
+  try {
+    doc = await pdfjs.getDocument({
+      data: new Uint8Array(buffer),
+      // 中文 PDF 常有内置字体子集，不给 cMap 会抽出一堆空白
+      cMapUrl: cmaps,
+      cMapPacked: true,
+      useSystemFonts: true,
+      isEvalSupported: false,
+    }).promise;
+  } catch (error) {
+    const name = (error as Error).name;
+    if (name === 'PasswordException') {
+      throw new ApiError(422, 'PDF_LOCKED', '这份 PDF 设了打开密码，先去掉密码再导入');
+    }
+    throw new ApiError(422, 'PDF_UNREADABLE', '这份 PDF 打不开，可能已损坏或不是标准 PDF。换个文件或直接贴文字');
+  }
 
   const pages: string[] = [];
   for (let i = 1; i <= doc.numPages; i += 1) {
