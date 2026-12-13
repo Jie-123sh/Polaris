@@ -45,8 +45,80 @@ export async function analyzeImage(buffer: Buffer, mime: string): Promise<SolveR
   return { question, steps: [], answer: '', knowledge: [], provider: 'ocr', degraded: true, durationMs: Date.now() - startedAt };
 }
 
-async function callVisionModel(buffer: Buffer, mime: string): Promise<z.infer<typeof solveSchema>> {
+// 拍讲义/课件只是要把字抄下来，不能走解题那套（会把正文改写成「题干 + 答案」）
+export interface ExtractResult {
+  text: string;
+  provider: 'vision' | 'ocr';
+}
+
+const extractSchema = z.object({ text: z.string().trim().min(1) });
+
+const EXTRACT_PROMPT = [
+  '把图片里的文字完整转写成纯文本。',
+  '保留原有的标题、编号、列表层级和段落顺序，一行一个自然段。',
+  '不要总结，不要改写，不要补全看不清的字，不要解题或给答案。',
+  '只输出一个 JSON 对象：{"text": "转写结果"}。',
+].join('\n');
+
+export async function extractDocumentText(buffer: Buffer, mime: string): Promise<ExtractResult> {
+  if (env.ai.enabled) {
+    try {
+      const text = await callExtractModel(buffer, mime);
+      if (text.trim()) return { text: text.trim(), provider: 'vision' };
+    } catch (error) {
+      console.warn('[vision] 转写不可用，改用本地 OCR:', (error as Error).message);
+    }
+  }
+
+  const text = (await readTextLocally(buffer)).trim();
+  if (!text) {
+    throw new ApiError(422, 'OCR_EMPTY', '没从图里读出文字，换一张更清晰的正面照片，或直接把内容贴成文字');
+  }
+  return { text, provider: 'ocr' };
+}
+
+async function callExtractModel(buffer: Buffer, mime: string): Promise<string> {
   const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+
+  try {
+    const response = await fetch(`${env.ai.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${env.ai.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: env.ai.visionModel,
+        temperature: 0,
+        messages: [
+          { role: 'system', content: EXTRACT_PROMPT },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: '转写这张图里的全部文字。' },
+              { type: 'image_url', image_url: { url: `data:${mime};base64,${buffer.toString('base64')}` } },
+            ],
+          },
+        ],
+        response_format: { type: 'json_object' },
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) throw new Error(`视觉模型返回 ${response.status}`);
+
+    const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    const content = payload.choices?.[0]?.message?.content ?? '';
+    if (!content) throw new Error('视觉模型返回内容为空');
+
+    return extractSchema.parse(JSON.parse(extractJson(content))).text;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callVisionModel(buffer: Buffer, mime: string): Promise<z.infer<typeof solveSchema>> {  const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
 
   try {

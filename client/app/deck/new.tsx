@@ -46,8 +46,8 @@ export default function NewDeckScreen() {
       }
 
       setPhotoBusy(true);
-      const res = await api.upload<{ question: string }>('/solve', form);
-      setSourceText(res.question);
+      const res = await api.upload<{ text: string }>('/outline/extract', form);
+      setSourceText(res.text);
       if (!title.trim()) setTitle('图片材料');
     } catch (e) {
       setError(e instanceof Error ? e.message : '识别失败');

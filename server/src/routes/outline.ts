@@ -1,12 +1,38 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
 import { generateOutline } from '../services/ai/outline';
+import { extractDocumentText } from '../services/ai/vision';
 
 export const outlineRouter = Router();
 outlineRouter.use(requireAuth);
+
+// 图片同样只在内存里过一遍，只留下转写出来的文字
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype.startsWith('image/')) {
+      cb(new ApiError(400, 'NOT_AN_IMAGE', '只支持图片文件'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+// POST /api/outline/extract —— 拍一页讲义，只把字转写出来，归纳交给 /outline
+outlineRouter.post(
+  '/extract',
+  upload.single('file'),
+  wrap(async (req, res) => {
+    if (!req.file) throw new ApiError(400, 'NO_FILE', '没有收到图片');
+    const result = await extractDocumentText(req.file.buffer, req.file.mimetype);
+    res.json(result);
+  }),
+);
 
 // 提纲是库里的一等公民，不再必须依附卡组：
 // 贴一段材料能直接归纳，也可以拿已有卡组的原文重做一遍

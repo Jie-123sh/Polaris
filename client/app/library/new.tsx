@@ -1,10 +1,11 @@
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, CardBox, ErrorText, Field, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import { outlineToMarkdown } from '../../lib/doc';
-import { colors, fontSize, spacing } from '../../theme';
+import { colors, fontSize, radius, spacing } from '../../theme';
 
 interface Outline {
   title: string;
@@ -20,10 +21,48 @@ export default function NewOutlineScreen() {
   const [outline, setOutline] = useState<Outline | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const markdown = useMemo(() => (outline ? outlineToMarkdown(outline) : ''), [outline]);
   const tooShort = text.trim().length > 0 && text.trim().length < 50;
+
+  // 拍一页课件转成原文，接地气；识别只转写，不归纳
+  const importFromImage = async (fromCamera: boolean) => {
+    setError(null);
+    try {
+      if (fromCamera && Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          setError('没有相机权限，可以改成从相册选图');
+          return;
+        }
+      }
+
+      const picked = fromCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+      if (picked.canceled || !picked.assets?.[0]) return;
+
+      const asset = picked.assets[0];
+      const form = new FormData();
+      const file = (asset as { file?: File | null }).file;
+      if (file) {
+        form.append('file', file);
+      } else {
+        form.append('file', { uri: asset.uri, name: 'page.jpg', type: asset.mimeType ?? 'image/jpeg' } as unknown as Blob);
+      }
+
+      setPhotoBusy(true);
+      const res = await api.upload<{ text: string; provider: 'vision' | 'ocr' }>('/outline/extract', form);
+      // 多页讲义可以连着拍，已有内容就往后接
+      setText((prev) => (prev.trim() ? `${prev.trim()}\n${res.text}` : res.text));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '识别失败');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const generate = async () => {
     if (text.trim().length < 50) {
@@ -71,18 +110,28 @@ export default function NewOutlineScreen() {
       </Pressable>
 
       <Text style={styles.title}>新建提纲</Text>
-      <Text style={styles.subtitle}>贴一段课件、笔记或讲义，归纳成「章节 → 要点」存进你自己的库</Text>
+      <Text style={styles.subtitle}>拍一页课件或题目，识别成文字后归纳成「章节 → 要点」；不想拍也可以直接粘贴</Text>
 
-      <Field label="标题（可不填，默认取第一行）" value={title} onChangeText={setTitle} placeholder="例如：React Hooks 基础" />
-      <Field label="科目（用于归档）" value={subject} onChangeText={setSubject} placeholder="例如：CS385 移动应用开发" />
+      <View style={styles.importRow}>
+        <Pressable style={styles.importBtn} onPress={() => importFromImage(true)} disabled={photoBusy}>
+          <Text style={styles.importIcon}>📷</Text>
+          <Text style={styles.importTitle}>{photoBusy ? '识别中…' : '拍照导入'}</Text>
+          <Text style={styles.importHint}>拍课件 / 题目</Text>
+        </Pressable>
+        <Pressable style={styles.importBtn} onPress={() => importFromImage(false)} disabled={photoBusy}>
+          <Text style={styles.importIcon}>🖼️</Text>
+          <Text style={styles.importTitle}>从相册导入</Text>
+          <Text style={styles.importHint}>选已存的截图</Text>
+        </Pressable>
+      </View>
 
       <View style={{ marginBottom: spacing.md }}>
-        <Text style={styles.label}>材料原文</Text>
+        <Text style={styles.label}>材料原文（导入后可以直接改）</Text>
         <Field
           label=""
           value={text}
           onChangeText={setText}
-          placeholder="把课件或笔记贴在这里，至少 50 个字"
+          placeholder="点上面的「拍照导入」或「从相册导入」，识别出的文字会出现在这里；不想拍就直接贴"
           multiline
           style={styles.textArea}
         />
@@ -90,6 +139,9 @@ export default function NewOutlineScreen() {
           {text.trim().length} 字{tooShort ? '（还差一点）' : ''}
         </Text>
       </View>
+
+      <Field label="标题（可不填，默认取第一行）" value={title} onChangeText={setTitle} placeholder="例如：React Hooks 基础" />
+      <Field label="科目（用于归档）" value={subject} onChangeText={setSubject} placeholder="例如：CS385 移动应用开发" />
 
       <Button label={busy ? '正在归纳…' : '生成提纲'} onPress={generate} loading={busy} />
       <ErrorText message={error} />
@@ -131,6 +183,19 @@ const styles = StyleSheet.create({
   title: { fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
   subtitle: { marginTop: spacing.xs, marginBottom: spacing.lg, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 19 },
   label: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
+  importRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
+  importBtn: {
+    flex: 1,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+  },
+  importIcon: { fontSize: 20, lineHeight: 26 },
+  importTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary, marginTop: 2 },
+  importHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
   textArea: { height: 180, textAlignVertical: 'top', paddingTop: spacing.md },
   counter: { fontSize: 11, color: colors.textMuted, textAlign: 'right' },
   outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
