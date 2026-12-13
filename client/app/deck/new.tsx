@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -51,6 +52,50 @@ export default function NewDeckScreen() {
       if (!title.trim()) setTitle('图片材料');
     } catch (e) {
       setError(e instanceof Error ? e.message : '识别失败');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  // PDF / Word / PPT 由后端本地抽文，跟拍照走同一个接口
+  const importFromFile = async () => {
+    setError(null);
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+
+      const asset = picked.assets[0];
+      const name = asset.name || 'document.pdf';
+      if (asset.size && asset.size > 20 * 1024 * 1024) {
+        setError('文件超过 20 MB，换个小一点的，或只截取要用的章节');
+        return;
+      }
+
+      const form = new FormData();
+      const file = (asset as { file?: File | null }).file;
+      if (file) {
+        form.append('file', file);
+      } else {
+        form.append('file', { uri: asset.uri, name, type: asset.mimeType ?? 'application/octet-stream' } as unknown as Blob);
+      }
+
+      setPhotoBusy(true);
+      const res = await api.upload<{ text: string }>('/outline/extract', form);
+      setSourceText(res.text);
+      if (!title.trim()) setTitle(name.replace(/\.[^.]+$/, ''));
+      if (res.text.length > 20000) {
+        setError(`已导入 ${res.text.length} 字，超过 20000 字上限，出题前请删掉用不上的部分`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '导入失败');
     } finally {
       setPhotoBusy(false);
     }
@@ -119,6 +164,9 @@ export default function NewDeckScreen() {
         </Pressable>
         <Pressable style={styles.smallBtn} onPress={() => importFromImage(false)} disabled={photoBusy}>
           <Text style={styles.smallBtnText}>从相册导入</Text>
+        </Pressable>
+        <Pressable style={styles.smallBtn} onPress={importFromFile} disabled={photoBusy}>
+          <Text style={styles.smallBtnText}>选 PDF / Word</Text>
         </Pressable>
       </View>
 

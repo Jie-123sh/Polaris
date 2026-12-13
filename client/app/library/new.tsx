@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -64,6 +65,49 @@ export default function NewOutlineScreen() {
     }
   };
 
+  // PDF / Word / PPT 走本地抽文，比视觉模型快，也不额外花钱
+  const importFromFile = async () => {
+    setError(null);
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        ],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+
+      const asset = picked.assets[0];
+      const name = asset.name || 'document.pdf';
+      if (asset.size && asset.size > 20 * 1024 * 1024) {
+        setError('文件超过 20 MB，换个小一点的，或只截取要用的章节');
+        return;
+      }
+
+      const form = new FormData();
+      const file = (asset as { file?: File | null }).file;
+      if (file) {
+        form.append('file', file);
+      } else {
+        form.append('file', { uri: asset.uri, name, type: asset.mimeType ?? 'application/octet-stream' } as unknown as Blob);
+      }
+
+      setPhotoBusy(true);
+      const res = await api.upload<{ text: string; provider: string; kind?: string }>('/outline/extract', form);
+      setText((prev) => (prev.trim() ? `${prev.trim()}\n\n${res.text}` : res.text));
+      if (res.text.length > 20000) {
+        setError(`已导入 ${res.text.length} 字，超过 20000 字上限，生成前请删掉用不上的部分`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '导入失败');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const generate = async () => {
     if (text.trim().length < 50) {
       setError('材料至少 50 个字，太短归纳不出结构');
@@ -110,18 +154,23 @@ export default function NewOutlineScreen() {
       </Pressable>
 
       <Text style={styles.title}>新建提纲</Text>
-      <Text style={styles.subtitle}>拍一页课件或题目，识别成文字后归纳成「章节 → 要点」；不想拍也可以直接粘贴</Text>
+      <Text style={styles.subtitle}>拍课件、选文件（PDF / Word / PPT）或直接粘贴，识别出文字后归纳成「章节 → 要点」</Text>
 
       <View style={styles.importRow}>
         <Pressable style={styles.importBtn} onPress={() => importFromImage(true)} disabled={photoBusy}>
           <Text style={styles.importIcon}>📷</Text>
-          <Text style={styles.importTitle}>{photoBusy ? '识别中…' : '拍照导入'}</Text>
+          <Text style={styles.importTitle}>{photoBusy ? '处理中…' : '拍照'}</Text>
           <Text style={styles.importHint}>拍课件 / 题目</Text>
         </Pressable>
         <Pressable style={styles.importBtn} onPress={() => importFromImage(false)} disabled={photoBusy}>
           <Text style={styles.importIcon}>🖼️</Text>
-          <Text style={styles.importTitle}>从相册导入</Text>
+          <Text style={styles.importTitle}>相册</Text>
           <Text style={styles.importHint}>选已存的截图</Text>
+        </Pressable>
+        <Pressable style={styles.importBtn} onPress={importFromFile} disabled={photoBusy}>
+          <Text style={styles.importIcon}>📄</Text>
+          <Text style={styles.importTitle}>文件</Text>
+          <Text style={styles.importHint}>PDF · Word · PPT</Text>
         </Pressable>
       </View>
 
@@ -131,7 +180,7 @@ export default function NewOutlineScreen() {
           label=""
           value={text}
           onChangeText={setText}
-          placeholder="点上面的「拍照导入」或「从相册导入」，识别出的文字会出现在这里；不想拍就直接贴"
+          placeholder="点上面三个按钮之一：拍照、选相册截图，或直接选 PDF / Word / PPT；识别出的文字会出现在这里，不想导入就直接贴"
           multiline
           style={styles.textArea}
         />
@@ -195,7 +244,7 @@ const styles = StyleSheet.create({
   },
   importIcon: { fontSize: 20, lineHeight: 26 },
   importTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary, marginTop: 2 },
-  importHint: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  importHint: { fontSize: 10, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
   textArea: { height: 180, textAlignVertical: 'top', paddingTop: spacing.md },
   counter: { fontSize: 11, color: colors.textMuted, textAlign: 'right' },
   outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
