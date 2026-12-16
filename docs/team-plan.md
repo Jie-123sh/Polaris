@@ -95,7 +95,7 @@
 ┌───────────────▼──────────────┐
 │  Express 4 (TypeScript)      │
 │  JWT 中间件 · zod 校验        │
-│  ├─ routes/    12 个路由文件  │
+│  ├─ routes/    13 个路由文件  │
 │  ├─ services/ai/  provider    │
 │  └─ lib/srs.ts  SM-2 纯函数   │
 └────┬───────────────┬─────────┘
@@ -148,11 +148,11 @@
 | 复习队列 | 1 | `GET /review/queue` |
 | 错题 | 3 | `GET /wrong-items`、`POST /wrong-items/:id/resolve`、`/resolve-all` |
 | 统计 | 1 | `GET /stats` |
-| AI | 3 | `POST /solve`、`POST /outline`、`POST /search` |
+| AI | 4 | `POST /solve`、`POST /outline`、`POST /outline/extract`（讲义抽文）、`POST /search` |
 | 文档 | 6 | `GET/POST /documents`、`GET/PATCH/DELETE /documents/:id`、`POST /documents/:id/practice` |
 | 个人库 | 2 | `GET /library`、`GET /library/focus` |
 | 社区 | 6 | `GET/POST /community/questions`、`GET /community/questions/:id`、`POST .../answers`、`POST .../accept`、`DELETE /community/questions/:id` |
-| **合计** | **36** | — |
+| **合计** | **37** | 另有不鉴权的 `GET /api/health` |
 
 ---
 
@@ -203,7 +203,8 @@
 | 有未解决的错题 | 120 + 错题数 × 5 | 先练，指出错在哪几道 |
 | 近三次正确率 < 60% | 100 + (60 − 正确率) | 先重看再练 |
 | 卡片今天到期 | 90 + min(到期数, 20) | 清到期卡 |
-| 存进来但没测过 | 85 | 先摸底 |
+| 存进来但没测过（无卡组） | 85 | 先摸底 |
+| 卡组建好但一次没做过 | 75 | 先做一遍摸底 |
 | 7 天以上没碰 | 60 + min(天数, 30) | 按遗忘曲线回头 |
 | 状态良好 | 10 | 隔几天抽查 |
 

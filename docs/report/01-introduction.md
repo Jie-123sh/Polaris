@@ -21,10 +21,10 @@ The common gap: all three answer "here are some cards", none answers "here is wh
 ## 1.3 What we built to close the gap
 
 1. **Outline-first data model.** An outline (a `documents` row, Markdown, with a subject field) is the primary object; each outline grows at most one deck of questions. Practice records therefore aggregate per outline, not per scattered deck.
-2. **A direction engine with stated reasons.** Every outline gets a priority from six rules (unsolved wrong answers, accuracy below 60% in the last three rounds, cards due today, never tested, untouched for 7+ days, healthy), and the home screen shows the top entries with the reason and the exact section names extracted from the Markdown headings.
+2. **A direction engine with stated reasons.** Every outline gets a priority from seven rules (unsolved wrong answers, accuracy below 60% in the last three rounds, cards due today, never tested without a deck, deck built but never practised, untouched for 7+ days, healthy), and the home screen shows the top entries with the reason and the exact section names extracted from the Markdown headings.
 3. **Honest mastery.** Mastery subtracts a penalty for due-but-unrevised cards (−4 per card, capped at −24), so a student who has seen material but cannot currently recall it does not score the same as one who can.
 
-The rest of this report describes the design (Section 3), the implementation on React Native/Expo and Express/Prisma (Section 4), testing including 24 automated cases (Section 5), and an evaluation against Anki and Quizlet (Section 6).
+The rest of this report describes the design (Section 3), the implementation on React Native/Expo and Express/Prisma (Section 4), testing including 33 automated cases (Section 5), and an evaluation against Anki and Quizlet (Section 6).
 
 ---
 
