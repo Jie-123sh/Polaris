@@ -179,3 +179,13 @@ describe('边界三：跨用户越权（必须 404，不能 403 也不能漏）'
     expect(res.status).toBe(401);
   });
 });
+
+describe('测试环境隔离：不调用外部模型', () => {
+  it('GET /api/health 报告 aiEnabled=false', async () => {
+    const res = await fetch(`${base}/health`);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { ok: boolean; aiEnabled: boolean };
+    expect(data.ok).toBe(true);
+    expect(data.aiEnabled).toBe(false);
+  });
+});
