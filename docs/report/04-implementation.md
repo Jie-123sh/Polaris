@@ -24,7 +24,7 @@ This section describes how Polaris is built: the toolchain pinned in the two `pa
 | expo-router | `~6.0.0` | `client/package.json` | File-based navigation under `client/app/` |
 | expo-secure-store, expo-document-picker, expo-image-picker | `~15.0.0`, `~14.0.8`, `~17.0.11` | `client/package.json` | Token storage on native, file and camera/gallery pickers |
 
-Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 2026-12-20 that baseline was green: both type checks exited 0 and Vitest reported 3 files and 33 passing tests (10 for scheduling, 9 for document extraction, 14 boundary and access-control cases).
+Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 2026-12-20 that baseline was green: both type checks exited 0 and Vitest reported 3 files and 34 passing tests (10 for scheduling, 9 for document extraction, 15 boundary and access-control cases, including one that asserts the tests run with AI disabled).
 
 ## 4.2 Key technologies and why
 
@@ -241,4 +241,4 @@ Two implementation patterns repeat across the client and are worth naming. Every
 - 4.3.1 的伪代码块和 4.3.4 的分支表可直接排版；若需要流程图，建议用 draw.io 画一张「材料 → 提纲 → 卡组 → 练习 → 方向」总图替换 4.3.1 的代码块，编号 4.1。
 - 未写任何未实测内容：性能（P95、冷启动）、可用性测试、APK 与真机表现仍留第 6 节；如后续测了，只回填第 6 节，不动本节。
 - 术语沿用 01–03：outline、deck、practice round（不写 attempt，除非指表名/字段）、direction engine、mastery、wrong answer、due、section；`documents` 只作表名，产品对象一律写 outline（或 document，仅指存储记录时）。
-- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 3 文件 33 例全过；`client` 下 `npx tsc --noEmit` 退出 0。本次只改 Markdown，无代码变更。
+- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 3 文件 34 例全过（测试 setup 强制关闭 AI，不联网）；`client` 下 `npx tsc --noEmit` 退出 0。本次只改 Markdown，无代码变更。
