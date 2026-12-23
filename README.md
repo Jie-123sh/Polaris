@@ -59,7 +59,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 | AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
 | OCR | tesseract.js（chi_sim + eng） | 没配视觉模型时兜底，只取文字不给讲解 |
 | 图片上传 | multer（内存存储） | 图片不落盘不入库，用完即回收 |
-| 测试 | Vitest | 覆盖 SM-2 算法 |
+| 测试 | Vitest | 3 个测试文件 34 例：SM-2、接口边界与越权、文档解析 |
 
 ## 目录结构
 
@@ -71,10 +71,10 @@ Polaris/
 │   │   ├── (auth)/            # 登录、注册
 │   │   ├── (tabs)/            # 首页、我的库、错题、社区
 │   │   ├── library/new.tsx    # 新建提纲（贴材料 → 归纳 → 入库）
-│   │   ├── deck/              # 卡组详情（从提纲出题后进入）
+│   │   ├── deck/              # 新建卡组、卡组详情（从提纲出题后进入）
 │   │   ├── quiz/[deckId]/     # 答题、成绩
 │   │   ├── community/         # 提问、问题详情
-│   │   ├── documents/         # 提纲详情：出题、改科目、导出
+│   │   ├── documents/         # 提纲列表与详情：出题、改科目、导出
 │   │   ├── search.tsx         # AI 检索（首页搜索框入口）
 │   │   ├── solve.tsx          # 拍照解题
 │   │   ├── practice.tsx       # 练习（首页快捷卡入口）
@@ -134,13 +134,13 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 ### 3. 验证跑通
 
 1. 注册一个账号
-2. 新建卡组，粘贴一段 200 字以上的笔记
-3. 生成 5 道题 → 开始练习 → 交卷
-4. 回到首页看「待复习」数字变化，错题本里检查错题
+2. 首页点「新建提纲」，粘贴一段 50 字以上的笔记（或上传讲义），归纳成章节后入库
+3. 在这篇提纲里点出题，默认生成 10 道题（可调 3–20）→ 开始练习 → 交卷
+4. 回到首页看「今日复习方向」变化，错题本里检查错题
 
 ## 接口一览
 
-统一前缀 `/api`，除注册登录外都需要 `Authorization: Bearer <token>`。
+统一前缀 `/api`，除注册登录外都需要 `Authorization: Bearer <token>`。下表 37 个端点，另有健康检查 `GET /api/health`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -165,6 +165,7 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | GET | `/stats` | 学习统计 |
 | POST | `/solve` | 上传题目图片（multipart），返回题干 / 分步讲解 / 答案 / 知识点 |
 | POST | `/outline` | 传 `text` 或 `deckId`，把材料归纳成「章节 → 要点」 |
+| POST | `/outline/extract` | 上传讲义抽文字（PDF / DOCX / PPTX 本地解析，图片走视觉模型）；旧版 `.doc` / `.ppt` 返回 400 提示另存 |
 | GET | `/library` | 个人提纲库：按科目分组，每篇带题目数、正确率、到期数、掌握度 |
 | GET | `/library/focus` | 本人复习方向：排序后的「今天该看哪篇、错在哪、哪几节」 |
 | POST | `/search` | 在自己的提纲材料里检索，配了模型返回带出处的答案 |
@@ -275,18 +276,18 @@ cd server
 npm test
 ```
 
-`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值。
+`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/boundary.test.ts` 覆盖超长材料、空库、跨用户越权与无 token；`tests/doc.test.ts` 覆盖 docx / pptx 解析与坏文件 422。测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 
-> 待补：4 张界面截图（登录 / 卡组列表 / 答题 / 成绩）与 1–3 分钟演示视频链接。
+> 待补：4 张界面截图（首页方向 / 我的库 / 答题 / 社区）与 1–3 分钟演示视频链接。截图重截后放 `docs/logs/shots/<日期>/`，旧版 `docs/logs/shots/2026-12-11/` 文案已过期不作提交素材；镜头要求见 [`docs/demo-script.md`](docs/demo-script.md) B1。
 
 | 页面 | 截图 |
 |---|---|
-| 登录 | `assets/screenshots/login.png` |
-| 卡组列表 | `assets/screenshots/decks.png` |
-| 答题 | `assets/screenshots/quiz.png` |
-| 成绩 | `assets/screenshots/result.png` |
+| 首页（今日复习方向） | 待重截 |
+| 我的库 | 待重截 |
+| 答题 | 待重截 |
+| 社区 | 待重截 |
 
 ## 团队分工
 
