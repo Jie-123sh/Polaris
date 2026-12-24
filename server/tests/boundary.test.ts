@@ -189,3 +189,319 @@ describe('测试环境隔离：不调用外部模型', () => {
     expect(data.aiEnabled).toBe(false);
   });
 });
+
+// ---------------- 以下为 2026-12-24 补的鉴权、主链路与社区权限用例 ----------------
+
+const postJson = (path: string, body: unknown, token?: string) =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+const errorCode = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
+
+describe('鉴权：注册、登录与改密边界', () => {
+  const email = 'acct@polaris.test';
+  const password = 'original123';
+  let token = '';
+  let userId = '';
+
+  it('注册成功返回 201 与 token；重复邮箱 409，密码不足 8 位 400', async () => {
+    const first = await postJson('/auth/register', { email, password, nickname: '账号甲' });
+    expect(first.status).toBe(201);
+    token = ((await first.json()) as { token: string }).token;
+
+    const dup = await postJson('/auth/register', { email, password, nickname: '账号乙' });
+    expect(dup.status).toBe(409);
+    expect(await errorCode(dup)).toBe('EMAIL_TAKEN');
+
+    const weak = await postJson('/auth/register', { email: 'weak@polaris.test', password: '1234567' });
+    expect(weak.status).toBe(400);
+    expect(await errorCode(weak)).toBe('VALIDATION_ERROR');
+  });
+
+  it('邮箱不存在与密码错误返回同一条 401，不暴露账号是否存在', async () => {
+    const wrong = await postJson('/auth/login', { email, password: 'wrong-password' });
+    const missing = await postJson('/auth/login', { email: 'nobody@polaris.test', password });
+    expect(wrong.status).toBe(401);
+    expect(missing.status).toBe(401);
+    const wrongBody = (await wrong.json()) as { error: { code: string; message: string } };
+    const missingBody = (await missing.json()) as { error: { code: string; message: string } };
+    expect(wrongBody.error.code).toBe('INVALID_CREDENTIALS');
+    expect(missingBody.error.code).toBe('INVALID_CREDENTIALS');
+    expect(missingBody.error.message).toBe(wrongBody.error.message);
+  });
+
+  it('改密码先验旧密码，新旧相同被拒', async () => {
+    const wrongOld = await postJson('/auth/password', { currentPassword: 'not-my-password', newPassword: 'newpass123' }, token);
+    expect(wrongOld.status).toBe(400);
+    expect(await errorCode(wrongOld)).toBe('WRONG_PASSWORD');
+
+    const same = await postJson('/auth/password', { currentPassword: password, newPassword: password }, token);
+    expect(same.status).toBe(400);
+    expect(await errorCode(same)).toBe('SAME_PASSWORD');
+  });
+
+  it('改密码成功后旧密码失效、新密码可登录', async () => {
+    const changed = await postJson('/auth/password', { currentPassword: password, newPassword: 'newpass123' }, token);
+    expect(changed.status).toBe(204);
+
+    const oldLogin = await postJson('/auth/login', { email, password });
+    expect(oldLogin.status).toBe(401);
+    const newLogin = await postJson('/auth/login', { email, password: 'newpass123' });
+    expect(newLogin.status).toBe(200);
+
+    const me = await fetch(`${base}/auth/me`, { headers: headers(token) });
+    expect(me.status).toBe(200);
+    userId = ((await me.json()) as { user: { id: string } }).user.id;
+  });
+
+  it('注销账号级联删除本人文档，旧 token 随即失效', async () => {
+    const doc = await post('/documents', token, {
+      title: '注销前的提纲',
+      content: '这篇提纲用来验证注销账号时数据会被一并删掉，正文长度超过五十个字符。',
+    });
+    expect(doc.status).toBe(201);
+
+    const removed = await fetch(`${base}/auth/account`, { method: 'DELETE', headers: headers(token) });
+    expect(removed.status).toBe(204);
+
+    const left = await prisma.document.count({ where: { userId } });
+    expect(left).toBe(0);
+    const me = await fetch(`${base}/auth/me`, { headers: headers(token) });
+    expect(me.status).toBe(401);
+    expect(await errorCode(me)).toBe('USER_NOT_FOUND');
+  });
+});
+
+describe('核心主链路：提纲 → 出题 → 交卷 → 错题 → 复习方向', () => {
+  const material = [
+    'React 组件通过 props 接收父组件传入的数据。',
+    'useState 返回当前状态和一个更新函数。',
+    'useEffect 在依赖数组变化之后重新执行副作用。',
+    '闭包会捕获定义时所在作用域里的变量。',
+  ].join('\n');
+  let token = '';
+  let docId = '';
+  let deckId = '';
+  let wrongCardId = '';
+
+  it('保存提纲并首次出题：201，创建卡组与 3 道题', async () => {
+    token = await registerUser(base, 'flow@polaris.test', '主链路');
+    const doc = await post('/documents', token, { title: 'React 状态管理', subject: 'React Native', content: material });
+    expect(doc.status).toBe(201);
+    docId = ((await doc.json()) as { document: { id: string } }).document.id;
+
+    const practice = await post(`/documents/${docId}/practice`, token, { count: 3, types: ['blank'] });
+    expect(practice.status).toBe(201);
+    const data = (await practice.json()) as { deckId: string; created: boolean; cardCount: number };
+    expect(data.created).toBe(true);
+    expect(data.cardCount).toBe(3);
+    deckId = data.deckId;
+  });
+
+  it('同一篇提纲再次出题复用原卡组：200，不新增题目', async () => {
+    const again = await post(`/documents/${docId}/practice`, token, { count: 3, types: ['blank'] });
+    expect(again.status).toBe(200);
+    const data = (await again.json()) as { deckId: string; created: boolean; cardCount: number };
+    expect(data.created).toBe(false);
+    expect(data.deckId).toBe(deckId);
+    expect(data.cardCount).toBe(3);
+    expect(await prisma.card.count({ where: { deckId } })).toBe(3);
+  });
+
+  it('新卡组 3 道题全部进入今天的复习队列', async () => {
+    const res = await fetch(`${base}/review/queue`, { headers: headers(token) });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { total: number; cards: { id: string; deckId: string; answer: string }[] };
+    expect(data.total).toBe(3);
+    expect(data.cards.every((card) => card.deckId === deckId)).toBe(true);
+    expect(data.cards.every((card) => card.answer.length > 0)).toBe(true);
+  });
+
+  it('交卷判分：2 对 1 错，带空格/标点/大小写的答案仍算对', async () => {
+    const deckRes = await fetch(`${base}/decks/${deckId}`, { headers: headers(token) });
+    const { deck } = (await deckRes.json()) as { deck: { cards: { id: string; answer: string }[] } };
+    expect(deck.cards).toHaveLength(3);
+    const [first, second, third] = deck.cards;
+    wrongCardId = third!.id;
+
+    const res = await post('/attempts', token, {
+      deckId,
+      answers: [
+        { cardId: first!.id, given: first!.answer },
+        { cardId: second!.id, given: `  ${second!.answer.toUpperCase()}。 ` },
+        { cardId: wrongCardId, given: '肯定不对的答案' },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as {
+      attempt: { score: number; total: number; accuracy: number };
+      items: { cardId: string; correct: boolean; intervalDays: number }[];
+    };
+    expect(data.attempt.score).toBe(2);
+    expect(data.attempt.total).toBe(3);
+    expect(data.attempt.accuracy).toBe(67);
+    expect(data.items.map((item) => item.correct)).toEqual([true, true, false]);
+    expect(data.items.every((item) => item.intervalDays === 1)).toBe(true);
+  });
+
+  it('交卷事务落库：attempt 与 3 条 answer、答对卡重复次数 +1、答错卡难度下调并记入错题', async () => {
+    const attempt = await prisma.attempt.findFirstOrThrow({ where: { deckId } });
+    expect(attempt.score).toBe(2);
+    expect(attempt.total).toBe(3);
+    expect(await prisma.answer.count({ where: { attemptId: attempt.id } })).toBe(3);
+    expect(await prisma.answer.count({ where: { attemptId: attempt.id, isCorrect: true } })).toBe(2);
+
+    const cards = await prisma.card.findMany({ where: { deckId } });
+    const wrong = cards.find((card) => card.id === wrongCardId)!;
+    expect(wrong.repetitions).toBe(0);
+    expect(wrong.easiness).toBeCloseTo(2.3, 5);
+    expect(wrong.intervalDays).toBe(1);
+    expect(wrong.dueAt.getTime()).toBeGreaterThan(Date.now());
+    const correctOnes = cards.filter((card) => card.id !== wrongCardId);
+    expect(correctOnes.every((card) => card.repetitions === 1 && card.easiness === 2.5)).toBe(true);
+
+    const wrongItem = await prisma.wrongItem.findFirstOrThrow({ where: { userId: (await prisma.attempt.findFirstOrThrow({ where: { deckId } })).userId } });
+    expect(wrongItem.cardId).toBe(wrongCardId);
+    expect(wrongItem.wrongCount).toBe(1);
+    expect(wrongItem.resolved).toBe(false);
+  });
+
+  it('交卷后今天的复习队列清空（全部推到明天）', async () => {
+    const res = await fetch(`${base}/review/queue`, { headers: headers(token) });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { total: number; cards: unknown[] };
+    expect(data.total).toBe(0);
+    expect(data.cards).toEqual([]);
+  });
+
+  it('错题本与统计反映这一轮', async () => {
+    const wrongRes = await fetch(`${base}/wrong-items`, { headers: headers(token) });
+    expect(wrongRes.status).toBe(200);
+    const wrongData = (await wrongRes.json()) as { total: number; items: { card: { id: string } }[] };
+    expect(wrongData.total).toBe(1);
+    expect(wrongData.items[0]!.card.id).toBe(wrongCardId);
+
+    const statsRes = await fetch(`${base}/stats`, { headers: headers(token) });
+    const stats = (await statsRes.json()) as {
+      decks: number; cards: number; dueToday: number; attempts: number; accuracy: number; openWrongItems: number;
+    };
+    expect(stats.decks).toBe(1);
+    expect(stats.cards).toBe(3);
+    expect(stats.dueToday).toBe(0);
+    expect(stats.attempts).toBe(1);
+    expect(stats.accuracy).toBe(67);
+    expect(stats.openWrongItems).toBe(1);
+  });
+
+  it('复习方向把有未消化错题的提纲排在首位，并带出薄弱点', async () => {
+    const res = await fetch(`${base}/library/focus`, { headers: headers(token) });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      headline: string;
+      items: { documentId: string; action: string; priority: number; reason: string; short: string; weakPoints: string[] }[];
+    };
+    expect(data.items).toHaveLength(1);
+    const top = data.items[0]!;
+    expect(top.documentId).toBe(docId);
+    expect(top.action).toBe('practice');
+    expect(top.priority).toBe(125);
+    expect(top.reason).toContain('1 处错题');
+    expect(top.weakPoints).toHaveLength(1);
+    expect(data.headline).toBe(top.short);
+  });
+
+  it('只重做错题并答对后错题消解，复习方向降为健康档', async () => {
+    const res = await post('/attempts', token, {
+      deckId,
+      answers: [{ cardId: wrongCardId, given: '  ' + (await prisma.card.findUniqueOrThrow({ where: { id: wrongCardId } })).answer + ' ' }],
+    });
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as { attempt: { score: number; total: number } };
+    expect(data.attempt.score).toBe(1);
+    expect(data.attempt.total).toBe(1);
+
+    const wrongRes = await fetch(`${base}/wrong-items`, { headers: headers(token) });
+    expect(((await wrongRes.json()) as { total: number }).total).toBe(0);
+    const stats = (await (await fetch(`${base}/stats`, { headers: headers(token) })).json()) as { accuracy: number; openWrongItems: number };
+    expect(stats.openWrongItems).toBe(0);
+    expect(stats.accuracy).toBe(75);
+
+    const focus = (await (await fetch(`${base}/library/focus`, { headers: headers(token) })).json()) as {
+      items: { priority: number; weakPoints: string[]; reason: string; accuracy: number }[];
+    };
+    expect(focus.items[0]!.weakPoints).toEqual([]);
+    expect(focus.items[0]!.priority).toBe(10);
+    expect(focus.items[0]!.accuracy).toBe(83);
+  });
+
+  it('提交不属于该卡组的 cardId 返回 400 CARD_MISMATCH', async () => {
+    const res = await post('/attempts', token, {
+      deckId,
+      answers: [{ cardId: 'not-a-real-card', given: '随便答' }],
+    });
+    expect(res.status).toBe(400);
+    expect(await errorCode(res)).toBe('CARD_MISMATCH');
+  });
+
+  it('错题本的 includeResolved 按字面解析：false 不返回已消解记录，true 才返回', async () => {
+    const off = await fetch(`${base}/wrong-items?includeResolved=false`, { headers: headers(token) });
+    expect(((await off.json()) as { total: number }).total).toBe(0);
+    const on = await fetch(`${base}/wrong-items?includeResolved=true`, { headers: headers(token) });
+    const onData = (await on.json()) as { total: number; items: { resolved: boolean }[] };
+    expect(onData.total).toBe(1);
+    expect(onData.items[0]!.resolved).toBe(true);
+  });
+});
+
+describe('社区问答：采纳与删除权限收在服务端', () => {
+  let asker = '';
+  let helper = '';
+  let questionId = '';
+  let answerId = '';
+
+  it('提问者发帖 201，另一用户可以回答 201', async () => {
+    asker = await registerUser(base, 'asker@polaris.test', '提问者');
+    helper = await registerUser(base, 'helper@polaris.test', '回答者');
+    const q = await post('/community/questions', asker, {
+      title: 'useEffect 依赖数组什么时候会重新执行',
+      body: '依赖数组里的值变了就重新执行吗？',
+    });
+    expect(q.status).toBe(201);
+    questionId = ((await q.json()) as { question: { id: string } }).question.id;
+
+    const a = await post(`/community/questions/${questionId}/answers`, helper, { body: '依赖里的值变了就会重新执行。' });
+    expect(a.status).toBe(201);
+    answerId = ((await a.json()) as { answer: { id: string } }).answer.id;
+  });
+
+  it('非提问者采纳回答返回 403 NOT_QUESTION_OWNER', async () => {
+    const res = await post(`/community/questions/${questionId}/accept`, helper, { answerId });
+    expect(res.status).toBe(403);
+    expect(await errorCode(res)).toBe('NOT_QUESTION_OWNER');
+  });
+
+  it('提问者采纳后问题标记已解决，被采纳回答 accepted=true', async () => {
+    const res = await post(`/community/questions/${questionId}/accept`, asker, { answerId });
+    expect(res.status).toBe(204);
+    const detail = await fetch(`${base}/community/questions/${questionId}`, { headers: headers(helper) });
+    expect(detail.status).toBe(200);
+    const data = (await detail.json()) as { resolved: boolean; answers: { id: string; accepted: boolean }[] };
+    expect(data.resolved).toBe(true);
+    expect(data.answers.filter((a) => a.accepted).map((a) => a.id)).toEqual([answerId]);
+  });
+
+  it('非提问者删帖 404，提问者删帖 204 且问题不再存在', async () => {
+    const denied = await fetch(`${base}/community/questions/${questionId}`, { method: 'DELETE', headers: headers(helper) });
+    expect(denied.status).toBe(404);
+    const ok = await fetch(`${base}/community/questions/${questionId}`, { method: 'DELETE', headers: headers(asker) });
+    expect(ok.status).toBe(204);
+    const gone = await fetch(`${base}/community/questions/${questionId}`, { headers: headers(asker) });
+    expect(gone.status).toBe(404);
+  });
+});

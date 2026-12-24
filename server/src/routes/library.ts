@@ -259,7 +259,7 @@ libraryRouter.get(
   }),
 );
 
-function planFor(
+export function planFor(
   entry: LibraryEntry,
   weakCount: number,
 ): { priority: number; reason: string; short: string; action: 'read' | 'practice' } {
