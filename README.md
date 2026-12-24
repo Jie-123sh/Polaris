@@ -59,7 +59,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 | AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
 | OCR | tesseract.js（chi_sim + eng） | 没配视觉模型时兜底，只取文字不给讲解 |
 | 图片上传 | multer（内存存储） | 图片不落盘不入库，用完即回收 |
-| 测试 | Vitest | 3 个测试文件 34 例：SM-2、接口边界与越权、文档解析 |
+| 测试 | Vitest | 4 个测试文件 62 例：SM-2、文档解析、复习方向七条规则、接口边界 / 主链路 / 越权 |
 
 ## 目录结构
 
@@ -276,7 +276,7 @@ cd server
 npm test
 ```
 
-`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/boundary.test.ts` 覆盖超长材料、空库、跨用户越权与无 token；`tests/doc.test.ts` 覆盖 docx / pptx 解析与坏文件 422。测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
+`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts` 覆盖 docx / pptx 解析与坏文件 422；`tests/direction.test.ts` 覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts` 覆盖超长材料、空库、跨用户越权与无 token，以及注册登录改密注销、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 

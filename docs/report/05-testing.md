@@ -2,7 +2,7 @@
 
 > C2 初稿 ｜ 2026-12-20 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section reports what has been tested, how, and what the checks showed as of 20 December 2026. It describes the levels that make up the strategy (5.1), lists the 34 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and three defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
+This section reports what has been tested, how, and what the checks showed as of 24 December 2026. It describes the levels that make up the strategy (5.1), lists the 62 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
 
 ## 5.1 Testing strategy
 
@@ -12,12 +12,13 @@ Polaris is checked at four levels. The first three are automated or static and r
 |---|---|---|---|
 | Unit — scheduling | `server/src/lib/srs.test.ts` | `qualityFromAnswer()` and `scheduleReview()` in `server/src/lib/srs.ts`: the four SM-2 branches, the easiness bounds and default handling, with no database | `npx vitest run` |
 | Unit — document extraction | `server/tests/doc.test.ts` | Format detection by extension and MIME, DOCX/PPTX text extraction and page order, 422 responses on damaged files; fixtures are built in memory with JSZip, no binary samples are committed | `npx vitest run` |
-| Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access and test-environment isolation | `npx vitest run` |
+| Unit — direction engine | `server/tests/direction.test.ts` | The seven priority rules of `planFor()` in `server/src/routes/library.ts`, including the 60% accuracy and 7-day boundaries and the +20 due-card cap | `npx vitest run` |
+| Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access, test-environment isolation, registration/login/password/deletion rules, the core outline-to-direction loop, and the asker-only acceptance rule | `npx vitest run` |
 | Static types | both packages | The client and server compile under `strict` TypeScript; payload shapes in `client/lib/types.ts` are checked against the screen code | `npx tsc --noEmit` |
 | Manual walkthrough | `docs/empty-state-walkthrough.md`, `docs/logs/` | Empty, loading and error branches of all 21 screens; browser walkthroughs of the import and community flows | By hand, in the browser |
 | Usability session | not yet run | NFR-05 target: at least 4 of 5 first-time users complete the core flow unaided within 10 minutes | Pending (5.4) |
 
-**Test isolation.** `server/vitest.config.ts` registers `tests/setup-env.ts` as a setup file, so it runs before any test module. It sets `DATABASE_URL=file:./test.db` and `NODE_ENV=test`, and blanks `AI_API_KEY` and `AI_BASE_URL`. Because `dotenv` (loaded in `server/src/env.ts`) does not overwrite variables that are already present, the developer's `server/.env` cannot change what the suite sees. Before the integration cases run, `ensureTestDb()` in `tests/helpers.ts` deletes `prisma/test.db` and copies `prisma/dev.db` — which carries the four committed migrations — to obtain the schema. Tests therefore never write to the demonstration database, and database files stay out of version control (`*.db` is ignored). The integration cases start the app on an ephemeral port (`listen(0)`) and send real `fetch` requests; nothing is mocked. Three accounts are registered per run: A owns the data, B is a second signed-in user, and C is a new account with an empty library.
+**Test isolation.** `server/vitest.config.ts` registers `tests/setup-env.ts` as a setup file, so it runs before any test module. It sets `DATABASE_URL=file:./test.db` and `NODE_ENV=test`, and blanks `AI_API_KEY` and `AI_BASE_URL`. Because `dotenv` (loaded in `server/src/env.ts`) does not overwrite variables that are already present, the developer's `server/.env` cannot change what the suite sees. Before the integration cases run, `ensureTestDb()` in `tests/helpers.ts` deletes `prisma/test.db` and copies `prisma/dev.db` — which carries the four committed migrations — to obtain the schema. Tests therefore never write to the demonstration database, and database files stay out of version control (`*.db` is ignored). The integration cases start the app on an ephemeral port (`listen(0)`) and send real `fetch` requests; nothing is mocked. Seven accounts are registered per run in `boundary.test.ts`: A owns the data, B is a second signed-in user, C is a new account with an empty library, one account is used for password and deletion checks, one walks the core outline-to-direction loop, and two exchange a community question; `direction.test.ts` touches no database.
 
 ## 5.2 Test cases
 
@@ -70,9 +71,49 @@ Polaris is checked at four levels. The first three are automated or static and r
 | TC-B14 | Request `/documents/:id` with no token | 401 | 401 | Pass |
 | TC-B15 | `GET /api/health` during the suite | 200, `ok: true`, `aiEnabled: false` (the suite never calls a model) | 200, `ok: true`, `aiEnabled: false` | Pass |
 
+### Table 5.4 — Direction engine unit tests (`server/tests/direction.test.ts`)
+
+`planFor()` takes one library entry plus a count of unresolved wrong answers and returns a priority, a reason, a short headline and an action. The inputs below start from a healthy entry (accuracy 80, 1 day since practice, no due cards, a deck) and override only the named fields.
+
+| ID | Input | Expected | Observed | Result |
+|---|---|---|---|---|
+| TC-R01 | Rule 1: 1 unresolved wrong answer, accuracy 50, 3 due cards; then 3 wrong answers on a healthy entry | Priority 125 and 135, action `practice`, reason names the count | 125 / 135, `practice` | Pass |
+| TC-R02 | Rule 2: accuracy 50, no wrong answers | Priority 110, action `read`, reason contains `50%` | 110, `read` | Pass |
+| TC-R03 | Rule 2 boundary: accuracy exactly 60 | Rule does not fire; falls to the healthy branch (priority 10) | 10, `practice` | Pass |
+| TC-R04 | Rule 3: no deck (`deckId: null`, accuracy `null`) | Priority 85, action `practice`, reason says not yet tested | 85, `practice` | Pass |
+| TC-R05 | Rule 4: 3 due cards; then 30 due cards | Priority 93; then 90 + 20 = 110 (cap) | 93 / 110 | Pass |
+| TC-R06 | Rule 5: deck exists but never practised (accuracy `null`, `daysSince: null`) | Priority 75, action `practice` | 75, `practice` | Pass |
+| TC-R07 | Rule 6: `daysSince` 7, 45 and 6 | 67 (`60 + 7`), 90 capped at `60 + 30`, and 6 days falls to the healthy branch (10) | 67 / 90 / 10 | Pass |
+| TC-R08 | Rule 7: healthy entry, `daysSince` 2 | Priority 10, action `practice`, reason says the state is fine | 10, `practice` | Pass |
+
+### Table 5.5 — Accounts, core flow and community permissions (`server/tests/boundary.test.ts`, added 24 December)
+
+| ID | Input / action | Expected | Observed | Result |
+|---|---|---|---|---|
+| TC-I01 | Register `acct@polaris.test`; register the same email again; register with a 7-character password | 201 with token; 409 `EMAIL_TAKEN`; 400 `VALIDATION_ERROR` | 201 / 409 / 400 | Pass |
+| TC-I02 | Log in with the right email and a wrong password; log in with an unknown email | Both 401 `INVALID_CREDENTIALS` with the same message | Identical body | Pass |
+| TC-I03 | `POST /auth/password` with a wrong current password; then with old equal to new | 400 `WRONG_PASSWORD`; 400 `SAME_PASSWORD` | 400 / 400 | Pass |
+| TC-I04 | Change the password correctly, then log in with old and new | 204; old password 401, new password 200; `GET /auth/me` 200 | 204 / 401 / 200 | Pass |
+| TC-I05 | Create a document, `DELETE /auth/account`, query documents by user id, call `/auth/me` with the old token | 204; document count 0; 401 `USER_NOT_FOUND` | 204 / 0 / 401 | Pass |
+| TC-I06 | Save a four-sentence outline with subject `React Native`; `POST practice` `{ count: 3, types: ['blank'] }` | 201, `created: true`, 3 cards, deck id returned | 201, 3 cards | Pass |
+| TC-I07 | Call `POST practice` on the same outline again | 200, `created: false`, same deck id, still 3 cards in the database | 200, `created: false`, 3 rows | Pass |
+| TC-I08 | `GET /review/queue` on the new deck | 200, total 3, every card belongs to the deck and has an answer | 3 cards | Pass |
+| TC-I09 | Submit 3 answers: exact answer, answer wrapped in spaces plus upper case plus `。`, and a wrong answer | 201, score 2 of 3, accuracy 67, items marked `[true, true, false]`, each interval 1 day | 2/3, 67, same flags | Pass |
+| TC-I10 | Read `attempt`, `answer`, `card` and `wrongItem` rows back from the database | 1 attempt, 3 answers (2 correct); correct cards repetitions 1, easiness 2.5; wrong card repetitions 0, easiness 2.3, interval 1 day, due in the future; 1 unresolved wrong item with count 1 | All as expected | Pass |
+| TC-I11 | `GET /review/queue` straight after the round | Total 0 (all three cards now due tomorrow) | 0 | Pass |
+| TC-I12 | `GET /wrong-items` and `GET /stats` | 1 wrong item pointing at the wrong card; stats decks 1, cards 3, dueToday 0, attempts 1, accuracy 67, openWrongItems 1 | Matching | Pass |
+| TC-I13 | `GET /library/focus` | Top item is the outline with priority 125, action `practice`, reason contains `1 处错题`, one weak point, headline equals the short text | Matching | Pass |
+| TC-I14 | Answer only the wrong card correctly, then read `/wrong-items`, `/stats` and `/library/focus` | 201 with score 1 of 1; open wrong items 0; accuracy 75 (`3/4`); focus priority drops to 10, accuracy 83, no weak points | 1/1, 0, 75, 10, 83 | Pass |
+| TC-I15 | Submit a `cardId` that is not in the deck | 400 `CARD_MISMATCH` | 400 `CARD_MISMATCH` | Pass |
+| TC-I16 | `GET /wrong-items?includeResolved=false`, then `=true`, after the wrong item was resolved | `false` returns 0; `true` returns 1 item with `resolved: true` | 0 / 1 resolved | Pass |
+| TC-I17 | The asker posts a question; another user answers it | 201 question id; 201 answer id | 201 / 201 | Pass |
+| TC-I18 | The answerer calls `POST /community/questions/:id/accept` on the question | 403 `NOT_QUESTION_OWNER` | 403 `NOT_QUESTION_OWNER` | Pass |
+| TC-I19 | The asker accepts the answer, then anyone reads the question | 204; detail `resolved: true`; exactly one accepted answer, the chosen one | 204, resolved, one accepted | Pass |
+| TC-I20 | The answerer deletes the question; then the asker deletes it; then detail is read | 404; 204; 404 | 404 / 204 / 404 | Pass |
+
 ## 5.3 Results and bug fixes
 
-On 20 December 2026, `npx vitest run` in `server/` reported **3 files passed, 34 tests passed, 0 failed, 0 skipped** in 1.41 s wall time (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases and 15 boundary cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 34/34 (100%), with no open failure.
+On 24 December 2026, `npx vitest run` in `server/` reported **4 files passed, 62 tests passed, 0 failed, 0 skipped** in 5.49 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases and 35 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 62/62 (100%), with no open failure. The 28 new cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4; the older 34 cases were not modified.
 
 ### 5.3.1 Oversized uploads and damaged files returned 500
 
@@ -94,9 +135,17 @@ On 20 December 2026, `npx vitest run` in `server/` reported **3 files passed, 34
 - **Cause.** `tests/setup-env.ts` isolated the database but not the AI settings. `server/src/env.ts` loads `server/.env` through `dotenv`, and once a real key was placed in `.env` on 13 December, the test run picked it up too. A suite that claims to verify the no-key path (NFR-04) was in fact exercising the network path, could spend quota, and would behave differently offline.
 - **Fix.** `tests/setup-env.ts` now blanks `AI_API_KEY` and `AI_BASE_URL` before any module loads; `dotenv` does not overwrite existing variables, so the suite always runs with the rule-based fallback. TC-B15 was added to assert that `GET /api/health` reports `aiEnabled: false` during tests. Re-running gave 34/34 in 1.41 s, and the no-key claim now holds by construction rather than by the state of a developer's `.env`.
 
+### 5.3.4 `includeResolved=false` returned resolved wrong answers
+
+- **Symptom.** While writing the integration case for the wrong-answer list, `GET /api/wrong-items?includeResolved=false` returned items that had already been marked resolved, exactly as if `true` had been passed. Omitting the parameter behaved correctly, which is why the client never noticed: it calls `GET /api/wrong-items` without the parameter and posts to `/wrong-items/resolve-all`.
+- **Cause.** The query schema in `server/src/routes/wrongItems.ts` used `z.coerce.boolean()`. Zod coerces by JavaScript truthiness, and `Boolean('false')` is `true`; every non-empty query string therefore meant "include resolved".
+- **Fix.** The field now accepts only the literals `'true'` and `'false'` (`z.enum(['true', 'false']).default('false').transform(v => v === 'true')`). TC-I16 was added alongside the fix: after a wrong item is resolved, `?includeResolved=false` returns 0 items and `?includeResolved=true` returns the resolved record. Commit `4d96503`.
+
 ## 5.4 Coverage limits and checks not yet carried out
 
-The suite deliberately concentrates on rules where a wrong result would be silent — scheduling arithmetic, ownership checks, extraction failure modes — rather than covering every endpoint. Several areas are verified only by reading the code or by a browser walkthrough and have no automated case yet: the seven rules of the direction engine (`planFor()` in `server/src/routes/library.ts`), the transaction in `POST /api/attempts` that writes the round, card state and wrong answers together, the asker-only acceptance rule in the community routes, and all client screens. The manual record that does exist is the 21-screen empty-state review of 12 December (`docs/empty-state-walkthrough.md`, which led to one stale tab name being corrected) and the two browser walkthroughs cited above; neither is a substitute for a user test.
+The suite concentrates on rules where a wrong result would be silent — scheduling arithmetic, ownership checks, extraction failure modes, the priority rules of the direction engine — rather than covering every endpoint. The three gaps named in the 20 December draft now have automated coverage: the seven rules of `planFor()` (Table 5.4), the transaction in `POST /api/attempts` together with the wrong-answer list, statistics and the direction entry it feeds (TC-I09–TC-I14), and the asker-only acceptance rule plus deletion ownership in the community routes (TC-I17–TC-I20). Account security rules (duplicate registration, identical login failures, password change, cascading deletion) are covered by TC-I01–TC-I05.
+
+What has no automated case: all client screens (the Expo package has no test runner, so UI behaviour rests on the manual walks); the AI-backed branches of outline generation, photo solve and search, because the suite always runs with AI disabled and therefore exercises only the rule-based fallback of question generation; the multipart `POST /outline/extract` route and the PDF branch of extraction, which are covered at unit level only for DOCX/PPTX and by a browser walkthrough for PDF; question types other than fill-in-the-blank in `POST /api/attempts`; the list, filter and search paths of the community and document routes; deck rename/delete, card editing and the manual wrong-item resolve endpoints. The manual record that does exist is the 21-screen empty-state review of 12 December (`docs/empty-state-walkthrough.md`, which led to one stale tab name being corrected) and the two browser walkthroughs cited above; neither is a substitute for a user test.
 
 The following are not measured in this section and are not claimed anywhere in it:
 
@@ -108,10 +157,11 @@ The following are not measured in this section and are not claimed anywhere in i
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-20 晚）：`npx vitest run` 3 文件 34 例全过、1.41 s（`srs.test.ts` 10、`doc.test.ts` 9、`boundary.test.ts` 15）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
+- 核对基线（2026-12-24）：`npx vitest run` 4 文件 62 例全过、5.49 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`boundary.test.ts` 35）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
+- 12-24 代码改动：commit `4d96503`（`wrongItems.ts` 的 `includeResolved` 改字面解析）、`322e111`（`library.ts` 导出 `planFor` 供单测；新增 `server/tests/direction.test.ts` 8 例；`boundary.test.ts` 追加 20 例：鉴权 5、主链路 11、社区 4）。改前 3 文件 34 例，改后 4 文件 62 例，全过。
+- 已同步数字（12-24）：`00-abstract.md` 的 Thirty-four → Sixty-two 与数字来源；`01-introduction.md` 的 34 → 62；`04-implementation.md` 4.1 基线；`README.md` 技术栈表与测试小节；`docs/rubric-checklist.md` 核对日期与用例数。`02-requirements.md` 的写作说明是 12-17 当天基线记录（33 例），未动。
 - 当天代码改动（commit `5fa5e67`）：`server/tests/setup-env.ts` 置空 `AI_API_KEY`/`AI_BASE_URL`；`server/tests/boundary.test.ts` 新增 TC-B15（`/api/health` 报 `aiEnabled: false`）。改前跑一次是 33 例、6.59 s（出题那例 1,381 ms，读到了 `.env` 真 key）；改后 34 例、1.41 s，不再依赖 `.env`。
-- 3 个 bug 的提交：5.3.1 → `123fe8d`（12-13，`errorHandler` + `readDocText`，单测 31→33）；5.3.2 → `7e7768f`（12-13，`ui.tsx` / `community/new.tsx` / `community/[id].tsx`）；5.3.3 → `5fa5e67`（12-20）。
-- 已同步数字：`01-introduction.md` 的「33 automated cases」改 34；`04-implementation.md` 4.1 的 33/14 改 34/15，写作说明同步。02-requirements 的写作说明是 12-17 当天基线记录，未动。
+- 3 个 bug 的提交：5.3.1 → `123fe8d`（12-13，`errorHandler` + `readDocText`，单测 31→33）；5.3.2 → `7e7768f`（12-13，`ui.tsx` / `community/new.tsx` / `community/[id].tsx`）；5.3.3 → `5fa5e67`（12-20）；5.3.4 → `4d96503`（12-24）。
 - 未写任何未测数字：NFR-03 P95、NFR-05 可用性、NFR-06 真机均留 5.4 与第 6 节；真机上的键盘与选 PDF 仍待人工验。
-- 若后续补 `planFor()` 七分支单测、交卷事务集成测试或给 client 加测试运行器，回填 5.2 表格并把 5.4 相应句删掉；每次加用例需同步 01/04 的用例数。
+- 仍未覆盖、别再写成「有测试」的：client 全部页面、AI 真实分支（outline/solve/search）、multipart 上传与 PDF 抽取、选择题作答、社区列表筛选、手动消解错题接口（见 5.4 第二段）。
 - 术语沿用前文：outline、deck、practice round（`attempts` 只作表名/字段）、direction engine、mastery、wrong answer、due、section。
