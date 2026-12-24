@@ -7,9 +7,13 @@ import { ApiError, wrap } from '../middleware/error';
 export const wrongItemsRouter = Router();
 wrongItemsRouter.use(requireAuth);
 
+// 查询串里的布尔值只有 "true" 才算真：z.coerce.boolean() 会把 "false" 转成 true
 const querySchema = z.object({
   deckId: z.string().min(1).optional(),
-  includeResolved: z.coerce.boolean().default(false),
+  includeResolved: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 // GET /api/wrong-items —— 错题本
