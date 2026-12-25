@@ -22,11 +22,57 @@ const outlineSchema = z.object({
     .min(1),
 });
 
+// 单次请求最多送 5 万字（DeepSeek 64K+ 上下文放得下）；更长材料按换行切成多段并发归纳再按序合并
+const SINGLE_CALL_CHARS = 50_000;
+const CHUNK_CHARS = 45_000;
+const MAX_CHUNKS = 4;
+const MAX_SECTIONS = 24; // 防异常死循环的宽上限，不再按老规则砍成 6 节
+
+/** 超长材料切分：优先在换行处断开，带 300 字重叠防止边界考点被切断（导出供单测） */
+export function splitSourceForOutline(text: string): string[] {
+  if (text.length <= SINGLE_CALL_CHARS) return [text];
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < text.length && chunks.length < MAX_CHUNKS) {
+    let end = Math.min(text.length, start + CHUNK_CHARS);
+    if (end < text.length) {
+      const nl = text.lastIndexOf('\n', end);
+      if (nl > start + CHUNK_CHARS * 0.7) end = nl;
+    }
+    chunks.push(text.slice(start, end));
+    if (end >= text.length) break;
+    start = Math.max(end - 300, start + 1);
+  }
+  return chunks;
+}
+
 export async function generateOutline(deckTitle: string, sourceText: string): Promise<Outline> {
   if (env.ai.enabled) {
+    const chunks = splitSourceForOutline(sourceText);
     try {
-      const parsed = await callModel(deckTitle, sourceText);
-      return { ...parsed, sections: parsed.sections.slice(0, 6), provider: 'ai' };
+      if (chunks.length === 1) {
+        const parsed = await callModel(deckTitle, chunks[0]!);
+        return { title: parsed.title, sections: parsed.sections.slice(0, MAX_SECTIONS), provider: 'ai' };
+      }
+      const parts = await Promise.all(
+        chunks.map((chunk, i) =>
+          callModel(
+            deckTitle,
+            chunk,
+            `这是整份材料的第 ${i + 1}/${chunks.length} 段，只归纳本段出现的考点块，块序按本段顺序，跨段重复的标题不要重复造词`,
+          ),
+        ),
+      );
+      const seen = new Set<string>();
+      const merged: Outline['sections'] = [];
+      for (const part of parts) {
+        for (const section of part.sections) {
+          if (seen.has(section.heading)) continue;
+          seen.add(section.heading);
+          merged.push(section);
+        }
+      }
+      return { title: parts[0]?.title || deckTitle, sections: merged.slice(0, MAX_SECTIONS), provider: 'ai' };
     } catch (error) {
       console.warn('[outline] AI 归纳失败，退回规则整理:', (error as Error).message);
     }
@@ -34,9 +80,13 @@ export async function generateOutline(deckTitle: string, sourceText: string): Pr
   return fallbackOutline(deckTitle, sourceText);
 }
 
-async function callModel(deckTitle: string, sourceText: string): Promise<z.infer<typeof outlineSchema>> {
+async function callModel(
+  deckTitle: string,
+  sourceText: string,
+  partNote?: string,
+): Promise<z.infer<typeof outlineSchema>> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45_000);
+  const timer = setTimeout(() => controller.abort(), 90_000);
 
   try {
     const response = await fetch(`${env.ai.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -48,9 +98,10 @@ async function callModel(deckTitle: string, sourceText: string): Promise<z.infer
       body: JSON.stringify({
         model: env.ai.model,
         temperature: 0.3,
+        max_tokens: 8000, // 默认 4096 出 12–15 块带标签提纲时会被截成半截 JSON
         messages: [
           { role: 'system', content: OUTLINE_SYSTEM_PROMPT },
-          { role: 'user', content: buildOutlinePrompt(deckTitle, sourceText) },
+          { role: 'user', content: buildOutlinePrompt(deckTitle, sourceText, partNote) },
         ],
         response_format: { type: 'json_object' },
       }),

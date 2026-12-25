@@ -75,6 +75,21 @@ describe('导出渲染器', () => {
     expect(text.replace(/\s+/g, '')).toContain('Yoga引擎负责把样式映射成原生视图尺寸');
   });
 
+  it('五色语义标签在 Word 和 PDF 中按对应颜色渲染，且文字不丢失', async () => {
+    const tagged = '# 标签测试\n\n## 1. 参数\n\n- [术语] 贝叶斯定理\n- [易错] 不要混淆先验与后验\n- [数字] 学习率设为 0.001\n';
+    const docx = await renderExport(tagged, 'docx');
+    const zipText = await readDocText(docx, 'docx');
+    expect(zipText).toContain('【术语】 贝叶斯定理');
+    expect(zipText).toContain('【易错】 不要混淆先验与后验');
+
+    const pdf = renderPdf(tagged);
+    const latin = pdf.toString('latin1');
+    expect(latin).toContain('0.725 0.110 0.110 rg'); // 易错红 #B91C1C
+    expect(latin).toContain('0.114 0.306 0.847 rg'); // 术语蓝 #1D4ED8
+    const { text } = await extractPdfText(pdf);
+    expect(text.replace(/\s+/g, '')).toContain('【易错】不要混淆先验与后验');
+  });
+
   it('长材料跨页时不丢行，页数大于 1', async () => {
     const long = `# 长提纲\n\n${Array.from({ length: 120 }, (_, i) => `- 第 ${i + 1} 条复习要点：间隔重复依赖遗忘曲线与主动回忆`).join('\n')}`;
     const buf = renderPdf(long);

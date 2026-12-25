@@ -20,6 +20,21 @@ interface Block {
   text: string;
 }
 
+// 与《AI 提示词模板 · 图解提纲.md》五色对应：蓝=术语、绿=要点、红=易错、紫=数字、橙=考点
+export const POINT_TAG_COLORS: Record<string, string> = {
+  术语: '1D4ED8',
+  要点: '047857',
+  易错: 'B91C1C',
+  数字: '5B21B6',
+  考点: 'B45309',
+};
+
+export function splitPointTag(text: string): { tag: string | null; rest: string } {
+  const m = text.match(/^\[(术语|要点|易错|数字|考点)\]\s*/);
+  if (!m) return { tag: null, rest: text };
+  return { tag: m[1]!, rest: text.slice(m[0].length) };
+}
+
 function cleanInline(text: string): string {
   return text
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
@@ -84,6 +99,15 @@ function paragraphXml(b: Block): string {
     return `<w:p><w:pPr><w:ind w:left="360"/></w:pPr><w:r><w:rPr><w:color w:val="555555"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
   }
   if (b.kind === 'bullet') {
+    const { tag, rest } = splitPointTag(b.text);
+    if (tag) {
+      const color = POINT_TAG_COLORS[tag];
+      return (
+        `<w:p><w:pPr><w:ind w:left="360"/></w:pPr>` +
+        `<w:r><w:rPr><w:b/><w:color w:val="${color}"/></w:rPr><w:t xml:space="preserve">【${tag}】 </w:t></w:r>` +
+        `<w:r><w:t xml:space="preserve">${escapeXml(rest)}</w:t></w:r></w:p>`
+      );
+    }
     return `<w:p><w:pPr><w:ind w:left="360"/></w:pPr><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
   }
   return `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
@@ -218,8 +242,11 @@ export function renderPdf(markdown: string): Buffer {
     const lineH = size * 1.55;
     const indent = b.kind === 'quote' || b.kind === 'bullet' ? 12 : 0;
     const gray = b.kind === 'quote' ? 0.35 : 0;
-    const content = b.kind === 'bullet' ? `- ${b.text}` : b.text;
-    const wrapped = wrapText(content, size, PAGE_W - MARGIN * 2 - indent);
+    const tagInfo = b.kind === 'bullet' ? splitPointTag(b.text) : { tag: null, rest: b.text };
+    const tagLabel = tagInfo.tag ? `【${tagInfo.tag}】` : '';
+    const hangW = tagLabel ? tagLabel.length * size + 4 : 0;
+    const content = tagInfo.tag ? tagInfo.rest : b.kind === 'bullet' ? `- ${b.text}` : b.text;
+    const wrapped = wrapText(content, size, PAGE_W - MARGIN * 2 - indent - hangW);
 
     const gapBefore = idx === 0 ? 0 : (gaps[b.kind] ?? 4);
     if (y - gapBefore - lineH * wrapped.length < MARGIN) {
@@ -228,16 +255,27 @@ export function renderPdf(markdown: string): Buffer {
       y -= gapBefore;
     }
 
-    for (const line of wrapped) {
+    wrapped.forEach((line, lineIdx) => {
       if (y - lineH < MARGIN) newPage();
       y -= lineH;
       const baseline = y + (lineH - size) / 2 + 2;
       const hex = toPdfHex(line);
       noteCodes(line);
+      if (lineIdx === 0 && tagInfo.tag && tagLabel) {
+        const colorHex = POINT_TAG_COLORS[tagInfo.tag]!;
+        const r = parseInt(colorHex.slice(0, 2), 16) / 255;
+        const g = parseInt(colorHex.slice(2, 4), 16) / 255;
+        const bl = parseInt(colorHex.slice(4, 6), 16) / 255;
+        const tagHex = toPdfHex(tagLabel);
+        noteCodes(tagLabel);
+        pages[pageIndex].push(
+          `BT ${r.toFixed(3)} ${g.toFixed(3)} ${bl.toFixed(3)} rg /F1 ${size} Tf 1 0 0 1 ${(MARGIN + indent).toFixed(1)} ${baseline.toFixed(1)} Tm <${tagHex}> Tj ET`,
+        );
+      }
       pages[pageIndex].push(
-        `BT ${gray.toFixed(2)} g /F1 ${size} Tf 1 0 0 1 ${(MARGIN + indent).toFixed(1)} ${baseline.toFixed(1)} Tm <${hex}> Tj ET`,
+        `BT ${gray.toFixed(2)} g /F1 ${size} Tf 1 0 0 1 ${(MARGIN + indent + hangW).toFixed(1)} ${baseline.toFixed(1)} Tm <${hex}> Tj ET`,
       );
-    }
+    });
   });
 
   // 固定分配对象号：1 Catalog, 2 Pages, 3 FontDescriptor, 4 CIDFont, 5 Type0, 6 ToUnicode，
