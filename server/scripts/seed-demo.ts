@@ -89,6 +89,9 @@ async function seed(): Promise<void> {
   const snapshot = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) as Snapshot;
 
   // 删账号即级联清掉全部关联数据，避免旧演示残留和新快照打架
+  // StudyPlan 只存 userId、没有指向 User 的外键，不会随删账号级联，先单独清掉旧计划
+  const old = await prisma.user.findUnique({ where: { email: DEMO_EMAIL }, select: { id: true } });
+  if (old) await prisma.studyPlan.deleteMany({ where: { userId: old.id } });
   const deleted = await prisma.user.deleteMany({ where: { email: DEMO_EMAIL } });
   if (deleted.count > 0) console.log('已清掉旧演示数据');
 

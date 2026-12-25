@@ -207,7 +207,10 @@ authRouter.delete(
   '/account',
   requireAuth,
   wrap(async (req, res) => {
-    const result = await prisma.user.deleteMany({ where: { id: currentUserId(req) } });
+    const userId = currentUserId(req);
+    // StudyPlan 只存 userId、没有指向 User 的外键，删账号时不会自动级联，需手动清掉
+    await prisma.studyPlan.deleteMany({ where: { userId } });
+    const result = await prisma.user.deleteMany({ where: { id: userId } });
     if (result.count === 0) throw new ApiError(404, 'USER_NOT_FOUND', '账号不存在');
     res.status(204).send();
   }),
