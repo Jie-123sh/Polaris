@@ -13,11 +13,7 @@ const cardTypeSchema = z.enum(['mc', 'blank']);
 
 const createSchema = z.object({
   title: z.string().trim().min(1, '标题不能为空').max(60, '标题最多 60 字'),
-  sourceText: z
-    .string()
-    .trim()
-    .min(50, '文本至少 50 个字符，否则出不了题')
-    .max(20000, '文本最多 20000 字符'),
+  sourceText: z.string().trim().min(50, '文本至少 50 个字符，否则出不了题'),
   count: z.coerce.number().int().min(3, '至少生成 3 道题').max(20, '一次最多 20 道题').default(10),
   types: z.array(cardTypeSchema).min(1, '至少选一种题型').default(['mc', 'blank']),
 });

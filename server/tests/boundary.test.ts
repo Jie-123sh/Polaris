@@ -549,3 +549,25 @@ describe('游客模式：跳过登录拿到一次性账号', () => {
     expect(me.status).toBe(401);
   });
 });
+
+describe('长材料不再被 20000 字上限拦截', () => {
+  const longText = '这是一句用来凑长度的课程讲义原文，覆盖了章节里的一个知识点。\n'.repeat(1100); // 约 3.3 万字
+
+  it('POST /outline 收下 3 万字以上材料并返回简介结构', async () => {
+    expect(longText.length).toBeGreaterThan(30000);
+    const res = await post('/outline', tokenA, { text: longText, title: '长讲义' });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { title: string; sections: { heading: string; points: string[] }[] };
+    expect(data.title).toBe('长讲义');
+    expect(data.sections.length).toBeGreaterThan(0);
+    expect(data.sections[0]!.points.length).toBeGreaterThan(0);
+  });
+
+  it('POST /decks 收下超长原文并正常出题', async () => {
+    const res = await post('/decks', tokenA, { title: '长讲义卡组', sourceText: longText, count: 3, types: ['blank'] });
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as { deck: { id: string; cards: unknown[] } };
+    expect(data.deck.id).toBeTruthy();
+    expect(data.deck.cards.length).toBe(3);
+  });
+});

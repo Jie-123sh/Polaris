@@ -26,7 +26,8 @@ export function buildPrompt(sourceText: string, count: number, types: CardType[]
     '填空题示例：{"type":"blank","prompt":"光合作用发生在____中","options":[],"answer":"叶绿体","explanation":"材料第 2 段"}',
     '材料开始：',
     '"""',
-    sourceText,
+    // 不拒绝长材料，但发给模型的内容封在 20000 字内，避免撑爆上下文
+    sourceText.slice(0, 20000),
     '"""',
   ].join('\n');
 }

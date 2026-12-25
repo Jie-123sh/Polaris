@@ -63,7 +63,7 @@ function explainEmpty(kind: DocKind): string {
 // 贴一段材料能直接归纳，也可以拿已有卡组的原文重做一遍
 const bodySchema = z
   .object({
-    text: z.string().trim().min(50, '文本至少 50 个字符').max(20000, '文本最多 20000 字符').optional(),
+    text: z.string().trim().min(50, '文本至少 50 个字符').optional(),
     title: z.string().trim().max(60).optional(),
     deckId: z.string().min(1).optional(),
   })
