@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -108,12 +109,23 @@ export default function HomeScreen() {
       />
 
       <View style={styles.focusCard}>
-        <Text style={styles.focusLabel}>今日复习方向</Text>
+        <View pointerEvents="none" style={styles.focusGlowA} />
+        <View pointerEvents="none" style={styles.focusGlowB} />
+
+        <View style={styles.focusLabelRow}>
+          <View style={styles.focusLabelIcon}>
+            <Ionicons name="compass-outline" size={13} color="#fff" />
+          </View>
+          <Text style={styles.focusLabel}>今日复习方向</Text>
+        </View>
 
         {focusItems.length === 0 ? (
           <Pressable style={styles.focusEmpty} onPress={() => router.push('/library/new')}>
             <Text style={styles.focusEmptyText}>库里还没有提纲，先建一篇，明天就有方向了</Text>
-            <Text style={styles.focusEmptyAction}>去新建 ›</Text>
+            <View style={styles.focusEmptyActionRow}>
+              <Text style={styles.focusEmptyAction}>去新建</Text>
+              <Ionicons name="arrow-forward" size={14} color="#fff" />
+            </View>
           </Pressable>
         ) : (
           focusItems.slice(0, 3).map((item, index) => (
@@ -122,7 +134,9 @@ export default function HomeScreen() {
               style={({ pressed }) => [styles.focusRow, pressed && { opacity: 0.75 }]}
               onPress={() => router.push(`/documents/${item.documentId}`)}
             >
-              <Text style={styles.focusIndex}>{index + 1}</Text>
+              <View style={styles.focusIndex}>
+                <Text style={styles.focusIndexText}>{index + 1}</Text>
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.focusRowTitle} numberOfLines={1}>
                   {item.title}
@@ -136,15 +150,21 @@ export default function HomeScreen() {
                   </Text>
                 ) : null}
               </View>
-              <Text style={styles.focusArrow}>›</Text>
+              <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.55)" />
             </Pressable>
           ))
         )}
 
         {dueToday > 0 ? (
-          <Pressable style={styles.focusFooter} onPress={() => router.push('/review')}>
-            <Text style={styles.focusFooterText}>跨卡组清掉 {dueToday} 张到期卡</Text>
-            <Text style={styles.focusFooterArrow}>›</Text>
+          <Pressable
+            style={({ pressed }) => [styles.focusFooter, pressed && { opacity: 0.85 }]}
+            onPress={() => router.push('/review')}
+          >
+            <View style={styles.focusFooterLeft}>
+              <Ionicons name="refresh-outline" size={15} color="#fff" />
+              <Text style={styles.focusFooterText}>跨卡组清掉 {dueToday} 张到期卡</Text>
+            </View>
+            <Ionicons name="arrow-forward" size={15} color="rgba(255,255,255,0.8)" />
           </Pressable>
         ) : null}
       </View>
@@ -152,9 +172,14 @@ export default function HomeScreen() {
       {todayTasks.length > 0 ? (
         <View style={styles.planCard}>
           <View style={styles.planHeader}>
-            <Text style={styles.sectionTitle}>今日专属计划</Text>
+            <View style={styles.cardTitleRow}>
+              <View style={[styles.titleIcon, { backgroundColor: colors.primarySoft }]}>
+                <Ionicons name="calendar-outline" size={14} color={colors.primary} />
+              </View>
+              <Text style={styles.sectionTitle}>今日专属计划</Text>
+            </View>
             <Text style={styles.planBudget}>
-              {plan?.plan.dailyMinutes ?? 40} 分钟预算
+              {plan?.plan.dailyMinutes ?? 40} 分钟
               {tomorrowCount > 0 ? ` · 明天 ${tomorrowCount} 项` : ''}
             </Text>
           </View>
@@ -182,8 +207,10 @@ export default function HomeScreen() {
                   disabled={taskBusy !== null}
                   onPress={() => runPlanTask(item)}
                   hitSlop={6}
+                  style={styles.planMetaBtn}
                 >
-                  <Text style={styles.planMeta}>{item.estMinutes}分 ›</Text>
+                  <Text style={styles.planMeta}>{item.estMinutes}分</Text>
+                  <Ionicons name="chevron-forward" size={13} color={colors.primary} />
                 </Pressable>
                 <Pressable
                   disabled={taskBusy !== null}
@@ -204,7 +231,12 @@ export default function HomeScreen() {
       {profile && profile.kpCount > 0 ? (
         <View style={styles.profileCard}>
           <View style={styles.planHeader}>
-            <Text style={styles.profileTitle}>学习状态画像</Text>
+            <View style={styles.cardTitleRow}>
+              <View style={[styles.titleIcon, { backgroundColor: colors.successSoft }]}>
+                <Ionicons name="stats-chart-outline" size={14} color={colors.success} />
+              </View>
+              <Text style={styles.profileTitle}>学习状态画像</Text>
+            </View>
             <Text style={styles.planBudget}>整体掌握度 {profile.overallMastery}%</Text>
           </View>
           <View style={styles.distRow}>
@@ -223,38 +255,58 @@ export default function HomeScreen() {
 
       <View style={styles.searchBar}>
         <Pressable onPress={goSearch} hitSlop={8}>
-          <Text style={styles.searchIcon}>⌕</Text>
+          <Ionicons name="search" size={17} color={colors.textMuted} />
         </Pressable>
         <TextInput
           value={searchInput}
           onChangeText={setSearchInput}
           placeholder="搜我的材料，或直接问 AI 问题…"
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor="#9AA1B1"
           style={styles.searchInput}
           onSubmitEditing={goSearch}
           returnKeyType="search"
         />
+        <Pressable onPress={goSearch} hitSlop={8} accessibilityLabel="搜索">
+          <Ionicons name="arrow-forward-circle" size={24} color={colors.primary} />
+        </Pressable>
       </View>
 
       <View style={styles.metrics}>
         <Metric label="提纲" value={focus?.summary.documents ?? 0} />
+        <View style={styles.metricDivider} />
         <Metric label="题目" value={stats?.cards ?? 0} />
+        <View style={styles.metricDivider} />
         <Metric label="正确率" value={`${stats?.accuracy ?? 0}%`} />
       </View>
 
       <View style={styles.quickRow}>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/library/new')}>
-          <Text style={styles.quickIcon}>📝</Text>
+        <Pressable
+          style={({ pressed }) => [styles.quickCard, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push('/library/new')}
+        >
+          <View style={[styles.quickIconBox, { backgroundColor: colors.primarySoft }]}>
+            <Ionicons name="document-text-outline" size={19} color={colors.primary} />
+          </View>
           <Text style={styles.quickTitle}>新建提纲</Text>
           <Text style={styles.quickHint}>贴一段材料就成</Text>
         </Pressable>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/practice')}>
-          <Text style={styles.quickIcon}>✏️</Text>
+        <Pressable
+          style={({ pressed }) => [styles.quickCard, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push('/practice')}
+        >
+          <View style={[styles.quickIconBox, { backgroundColor: colors.successSoft }]}>
+            <Ionicons name="flash-outline" size={19} color={colors.success} />
+          </View>
           <Text style={styles.quickTitle}>开始练习</Text>
           <Text style={styles.quickHint}>按卡组刷题</Text>
         </Pressable>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/solve')}>
-          <Text style={styles.quickIcon}>📷</Text>
+        <Pressable
+          style={({ pressed }) => [styles.quickCard, pressed && { opacity: 0.8 }]}
+          onPress={() => router.push('/solve')}
+        >
+          <View style={[styles.quickIconBox, { backgroundColor: colors.warningSoft }]}>
+            <Ionicons name="camera-outline" size={19} color={colors.warning} />
+          </View>
           <Text style={styles.quickTitle}>拍照解题</Text>
           <Text style={styles.quickHint}>拍一张题给讲解</Text>
         </Pressable>
@@ -267,7 +319,11 @@ export default function HomeScreen() {
       <ErrorText message={error} />
 
       {decks.length === 0 ? (
-        <Empty title="还没有卡组" hint="建一篇提纲后，从提纲里出题就能生成卡组" />
+        <Empty
+          icon="albums-outline"
+          title="还没有卡组"
+          hint="建一篇提纲后，从提纲里出题就能生成卡组"
+        />
       ) : (
         decks.map((deck) => (
           <Pressable
@@ -275,6 +331,9 @@ export default function HomeScreen() {
             style={({ pressed }) => [styles.deckCard, pressed && { opacity: 0.85 }]}
             onPress={() => router.push(`/deck/${deck.id}`)}
           >
+            <View style={styles.deckIconBox}>
+              <Ionicons name="layers-outline" size={19} color={colors.primary} />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.deckTitle} numberOfLines={1}>
                 {deck.title}
@@ -288,7 +347,9 @@ export default function HomeScreen() {
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{deck.dueCount}</Text>
               </View>
-            ) : null}
+            ) : (
+              <Ionicons name="chevron-forward" size={18} color={colors.border} />
+            )}
           </Pressable>
         ))
       )}
@@ -316,49 +377,89 @@ function DistPill({ label, count, color }: { label: string; count: number; color
 
 const styles = StyleSheet.create({
   focusCard: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.lg,
+    backgroundColor: colors.text,
+    borderRadius: 20,
     padding: spacing.lg,
     marginBottom: spacing.lg,
+    overflow: 'hidden',
+    boxShadow: '0 14px 34px rgba(18, 23, 42, 0.22)',
   },
-  focusLabel: { color: 'rgba(255,255,255,0.72)', fontSize: 11, fontWeight: '700', letterSpacing: 1 },
-  focusEmpty: { paddingVertical: spacing.md },
-  focusEmptyText: { color: '#fff', fontSize: fontSize.body, lineHeight: 21 },
-  focusEmptyAction: { color: 'rgba(255,255,255,0.85)', fontSize: fontSize.caption, marginTop: spacing.xs },
+  focusGlowA: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(47, 91, 234, 0.42)',
+    top: -90,
+    right: -50,
+  },
+  focusGlowB: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(47, 91, 234, 0.18)',
+    bottom: -80,
+    left: -40,
+  },
+  focusLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: spacing.xs },
+  focusLabelIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  focusLabel: { color: 'rgba(255,255,255,0.78)', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  focusEmpty: { paddingTop: spacing.md, paddingBottom: spacing.xs },
+  focusEmptyText: { color: '#fff', fontSize: fontSize.body, lineHeight: 22 },
+  focusEmptyActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    marginTop: spacing.md,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: radius.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  focusEmptyAction: { color: '#fff', fontSize: fontSize.caption, fontWeight: '700' },
   focusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.md,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.16)',
+    borderTopColor: 'rgba(255,255,255,0.10)',
   },
   focusIndex: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '700',
-    textAlign: 'center',
-    lineHeight: 20,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  focusIndexText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   focusRowTitle: { color: '#fff', fontSize: fontSize.body, fontWeight: '700' },
-  focusRowReason: { color: 'rgba(255,255,255,0.82)', fontSize: fontSize.caption, marginTop: 2, lineHeight: 18 },
-  focusRowWeak: { color: 'rgba(255,255,255,0.62)', fontSize: 11, marginTop: 3 },
-  focusArrow: { color: 'rgba(255,255,255,0.7)', fontSize: 22, fontWeight: '300' },
+  focusRowReason: { color: 'rgba(255,255,255,0.72)', fontSize: fontSize.caption, marginTop: 2, lineHeight: 18 },
+  focusRowWeak: { color: 'rgba(255,255,255,0.50)', fontSize: 11, marginTop: 3 },
   focusFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: spacing.sm,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: radius.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
+  focusFooterLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   focusFooterText: { color: '#fff', fontSize: fontSize.caption, fontWeight: '600' },
-  focusFooterArrow: { color: 'rgba(255,255,255,0.7)', fontSize: 20 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -367,27 +468,39 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    height: 44,
+    paddingLeft: spacing.lg,
+    paddingRight: 10,
+    height: 46,
     marginBottom: spacing.lg,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04)',
   },
-  searchIcon: { fontSize: 18, color: colors.textMuted },
   searchInput: { flex: 1, fontSize: fontSize.body, color: colors.text, height: '100%', outlineStyle: 'none' } as never,
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
-  newButton: { height: 36, paddingHorizontal: spacing.lg },
+  newButton: { height: 34, paddingHorizontal: 14, borderRadius: radius.pill, boxShadow: 'none' },
   metrics: {
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingVertical: spacing.md,
+    paddingVertical: 14,
     marginBottom: spacing.lg,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
   metric: { flex: 1, alignItems: 'center' },
-  metricValue: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
+  metricDivider: { width: 1, height: 26, backgroundColor: colors.border },
+  metricValue: { fontSize: 20, fontWeight: '800', color: colors.text, letterSpacing: -0.3 },
   metricLabel: { marginTop: 2, fontSize: fontSize.caption, color: colors.textMuted },
-  sectionTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.text, letterSpacing: -0.2 },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  titleIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   planCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -395,6 +508,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.lg,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
   planHeader: {
     flexDirection: 'row',
@@ -403,7 +517,16 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     gap: spacing.sm,
   },
-  planBudget: { fontSize: 11, color: colors.textMuted, flexShrink: 1 },
+  planBudget: {
+    fontSize: 11,
+    color: colors.textMuted,
+    flexShrink: 1,
+    backgroundColor: colors.bg,
+    borderRadius: radius.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
   planRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -422,6 +545,7 @@ const styles = StyleSheet.create({
   typeChipText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
   planRowTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, flexShrink: 1 },
   planRowReason: { marginTop: 4, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
+  planMetaBtn: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   planMeta: { fontSize: fontSize.caption, fontWeight: '700', color: colors.primary },
   planSide: { alignItems: 'flex-end', gap: spacing.sm },
   planSkipBtn: {
@@ -438,8 +562,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.lg,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
-  profileTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.text },
+  profileTitle: { fontSize: 17, fontWeight: '800', color: colors.text, letterSpacing: -0.2 },
   distRow: { flexDirection: 'row', gap: spacing.sm },
   distPill: {
     flex: 1,
@@ -458,23 +583,40 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.lg,
+    padding: 14,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
-  quickIcon: { fontSize: 20 },
-  quickTitle: { marginTop: spacing.sm, fontSize: fontSize.body, fontWeight: '700', color: colors.text },
-  quickHint: { marginTop: 2, fontSize: 11, color: colors.textMuted },
+  quickIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickTitle: { marginTop: spacing.sm, fontSize: 14, fontWeight: '700', color: colors.text },
+  quickHint: { marginTop: 2, fontSize: 11, color: colors.textMuted, lineHeight: 15 },
   deckCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
-  deckTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.text },
-  deckMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
+  deckIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deckTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.text },
+  deckMeta: { marginTop: 3, fontSize: fontSize.caption, color: colors.textMuted },
   badge: {
     minWidth: 28,
     height: 28,
