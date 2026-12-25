@@ -1,5 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -170,17 +171,23 @@ export default function NewOutlineScreen() {
 
       <View style={styles.importRow}>
         <Pressable style={styles.importBtn} onPress={() => importFromImage(true)} disabled={photoBusy || busy}>
-          <Text style={styles.importIcon}>📷</Text>
+          <View style={styles.importIcon}>
+            <Ionicons name="camera-outline" size={20} color={colors.surface} />
+          </View>
           <Text style={styles.importTitle}>{photoBusy ? '处理中…' : '拍照'}</Text>
           <Text style={styles.importHint}>拍课件 / 题目</Text>
         </Pressable>
         <Pressable style={styles.importBtn} onPress={() => importFromImage(false)} disabled={photoBusy || busy}>
-          <Text style={styles.importIcon}>🖼️</Text>
+          <View style={styles.importIcon}>
+            <Ionicons name="images-outline" size={20} color={colors.surface} />
+          </View>
           <Text style={styles.importTitle}>相册</Text>
           <Text style={styles.importHint}>选已存的截图</Text>
         </Pressable>
         <Pressable style={styles.importBtn} onPress={importFromFile} disabled={photoBusy || busy}>
-          <Text style={styles.importIcon}>📄</Text>
+          <View style={styles.importIcon}>
+            <Ionicons name="document-text-outline" size={20} color={colors.surface} />
+          </View>
           <Text style={styles.importTitle}>文件</Text>
           <Text style={styles.importHint}>PDF · Word · PPT</Text>
         </Pressable>
@@ -254,14 +261,23 @@ const styles = StyleSheet.create({
   importBtn: {
     flex: 1,
     paddingVertical: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     alignItems: 'center',
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
-  importIcon: { fontSize: 20, lineHeight: 26 },
-  importTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary, marginTop: 2 },
+  importIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  importTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, marginTop: 2 },
   importHint: { fontSize: 10, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
   status: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
   pasteToggle: { paddingVertical: spacing.sm, marginBottom: spacing.xs },
