@@ -505,3 +505,47 @@ describe('社区问答：采纳与删除权限收在服务端', () => {
     expect(gone.status).toBe(404);
   });
 });
+
+describe('游客模式：跳过登录拿到一次性账号', () => {
+  it('POST /auth/guest 201，返回 guest=true，账号不带密码可登录', async () => {
+    const res = await fetch(`${base}/auth/guest`, { method: 'POST' });
+    expect(res.status).toBe(201);
+    const data = (await res.json()) as { token: string; user: { email: string; nickname: string; guest: boolean } };
+    expect(data.user.guest).toBe(true);
+    expect(data.user.nickname).toMatch(/^游客\d{4}$/);
+    expect(data.user.email).toMatch(/^guest-[0-9a-f]{8}@guest\.polaris\.local$/);
+
+    const me = await fetch(`${base}/auth/me`, { headers: headers(data.token) });
+    expect(me.status).toBe(200);
+    const meData = (await me.json()) as { user: { guest: boolean } };
+    expect(meData.user.guest).toBe(true);
+
+    const login = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: data.user.email, password: 'guest1234' }),
+    });
+    expect(login.status).toBe(401);
+  });
+
+  it('两个游客账号互不相同，普通注册用户 guest=false', async () => {
+    const one = (await (await fetch(`${base}/auth/guest`, { method: 'POST' })).json()) as { user: { id: string } };
+    const two = (await (await fetch(`${base}/auth/guest`, { method: 'POST' })).json()) as { user: { id: string } };
+    expect(one.user.id).not.toBe(two.user.id);
+
+    const login = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'alice@polaris.test', password: 'password123' }),
+    });
+    expect(((await login.json()) as { user: { guest: boolean } }).user.guest).toBe(false);
+  });
+
+  it('游客账号注销后 204，原 token 随之失效', async () => {
+    const created = (await (await fetch(`${base}/auth/guest`, { method: 'POST' })).json()) as { token: string };
+    const del = await fetch(`${base}/auth/account`, { method: 'DELETE', headers: headers(created.token) });
+    expect(del.status).toBe(204);
+    const me = await fetch(`${base}/auth/me`, { headers: headers(created.token) });
+    expect(me.status).toBe(401);
+  });
+});
