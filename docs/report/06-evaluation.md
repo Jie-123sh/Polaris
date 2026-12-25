@@ -2,7 +2,7 @@
 
 > C3 初稿 ｜ 2026-12-21 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section evaluates the system that was actually built on 21 December 2026. It reports measured response times for the sixteen non-AI endpoints and states the limits of that measurement (6.1); it records that the usability session with volunteers has not yet been held and gives the protocol that will fill the gap (6.2); it compares each requirement from Section 2 with what the delivered system does and names what is still unverified (6.3); and it sets the product against the two tools named in Section 1 using the criteria prepared in `docs/evaluation.md` (6.4). Numbers in 6.1 come from one measurement run on the date above and from the files named beside each table; nothing in 6.2 is presented as user feedback, because none has been collected.
+This section evaluates the system built by 26 December 2026, using the performance measurement run on 21 December and the tests and captures of 26 December. It reports measured response times for the sixteen non-AI endpoints and states the limits of that measurement (6.1); it records that the usability session with volunteers has not yet been held and gives the protocol that will fill the gap (6.2); it compares each requirement from Section 2 with what the delivered system does and names what is still unverified (6.3); and it sets the product against the two tools named in Section 1 using the criteria prepared in `docs/evaluation.md` (6.4). Numbers in 6.1 come from one measurement run on the date above and from the files named beside each table; nothing in 6.2 is presented as user feedback, because none has been collected.
 
 ## 6.1 Performance evaluation
 
@@ -43,7 +43,7 @@ All sixteen endpoints stayed below the NFR-03 limit of 300 ms at p95; the highes
 
 ### 6.1.3 Limits of this measurement
 
-The figures are a best case and are reported as such. Requests went over loopback with no mobile network in between, one at a time, with no concurrent users; the dataset was the demonstration data (two outlines, eleven cards, a handful of rounds), so the numbers show that the endpoint logic and SQLite access are cheap on this scale, not how they behave with hundreds of outlines or many simultaneous clients. The runtime was `tsx`, not a compiled `dist/` build; a production build was not benchmarked. AI-backed calls (`POST /api/documents/:id/practice` when a model answers, `POST /api/solve`, `POST /api/search` with a model) are excluded because provider latency is outside the server's control; the server already returns a `durationMs` on generation and solve responses so that those calls can be reported separately, and no value is claimed for them here. The cold start of the Android app and on-device request times are not measured because the APK has not been built; both are listed as pending manual items in `docs/team-plan.md` §10 and `docs/logs/worklog-2026-12-21.md`.
+The figures are a best case and are reported as such. Requests went over loopback with no mobile network in between, one at a time, with no concurrent users; the dataset was the demonstration data (two outlines, eleven cards, a handful of rounds), so the numbers show that the endpoint logic and SQLite access are cheap on this scale, not how they behave with hundreds of outlines or many simultaneous clients. The runtime was `tsx`, not a compiled `dist/` build; a production build was not benchmarked. AI-backed calls (`POST /api/documents/:id/practice` when a model answers, `POST /api/solve`, `POST /api/search` with a model) are excluded because provider latency is outside the server's control; the server already returns a `durationMs` on generation and solve responses so that those calls can be reported separately, and no value is claimed for them here. The benchmark was run on 21 December, before the learner-model extension; the three `/api/plan` endpoints, the component-extraction call and the BKT updates inside `POST /api/attempts` are not included in Table 6.1. The `POST /api/attempts` figure covers one graded card; a ten-card round and the new BKT upserts are untimed. The cold start of the Android app and on-device request times are likewise unmeasured; the APK build is reported separately in 6.3 and the device checks remain pending in `docs/team-plan.md` §10.
 
 ## 6.2 UX evaluation and user feedback
 
@@ -72,39 +72,43 @@ Tables 6.3 and 6.4 set each requirement from Section 2 against the delivered sys
 
 | ID | Status | What exists; how it is backed |
 |---|---|---|
-| FR-01 | Delivered | Register, sign-in, bcrypt cost 10, 7-day JWT, 401 without a token (`routes/auth.ts`, `middleware/auth.ts`); 401 case in `tests/boundary.test.ts`; sign-in timed at 66.7 ms p95 (Table 6.1). |
+| FR-01 | Delivered | Register, 8-digit account allocation, account/e-mail sign-in, guest mode, bcrypt cost 10, 7-day JWT, 401 without a token (`routes/auth.ts`, `middleware/auth.ts`); account and guest cases AC-01–AC-05 and TC-G01–TC-G03; sign-in timed at 66.7 ms p95 (Table 6.1). |
 | FR-02 | Delivered | Create/edit/delete outline, 200,000-character limit and 400 on breach (TC-B04), file import in memory for PDF/DOCX/PPTX with 422 on damaged files (TC-D01–D09), text-to-outline structuring (`routes/outline.ts`). Client form walkthrough 13 December; on-device PDF picker from Android is not yet confirmed. |
 | FR-03 | Delivered | `GET /api/library` groups by subject, carries `dueCards`, `attemptCount`, `accuracy`, `mastery`; empty library returns empty groups and zeros (TC-B05). |
 | FR-04 | Delivered | `POST /api/documents/:id/practice` with count 3–20, two question types, one deck per outline, rule-based generator without a key; TC-B01–B03. The AI-provider path itself is exercised only when a key is configured and is not part of the automated suite, which runs with the key blank. |
-| FR-05 | Delivered | `POST /api/attempts` validates deck membership, grades case/punctuation-insensitively, writes round, card state and wrong answers in one transaction; timed at p95 7.0 ms (Table 6.1). No automated case yet for the transaction (5.4). |
+| FR-05 | Delivered | `POST /api/attempts` validates deck membership, grades case/punctuation-insensitively, writes round, card state, wrong answers and BKT updates in one transaction; timed at p95 7.0 ms for the older one-card path (Table 6.1, 6.1.3). Covered by TC-I09–TC-I14 and TC-L04–TC-L05. |
 | FR-06 | Delivered | Result screen lists given answer, expected answer, explanation and next due date (`client/app/quiz/[deckId]/result.tsx`); covered by the browser walkthrough only. |
 | FR-07 | Delivered | Wrong-answer upsert on a wrong answer, automatic resolve on a later correct answer, caller-only list, `resolve-all`; cross-user 404 cases TC-B08–B13 cover the ownership pattern; `routes/wrongItems.ts`. |
 | FR-08 | Delivered | Four SM-2 branches, easiness bounds 1.3–2.8 and defaults verified by 10 unit cases (TC-S01–S10); `GET /api/review/queue` returns due cards in ascending order, timed at p95 3.0 ms. |
-| FR-09 | Delivered | `planFor()` implements the seven rules of Table 2.1, at most four entries with section names and weak points, guidance headline on an empty library (TC-B06); `GET /api/library/focus` p95 3.4 ms. Rule-level automated cases are not yet written (5.4). |
+| FR-09 | Delivered | `planFor()` implements the seven rules of Table 2.1, at most four entries with section names and weak points, guidance headline on an empty library (TC-B06); `GET /api/library/focus` p95 3.4 ms. Rule-level cases are in `direction.test.ts` (TC-R01–TC-R08). |
 | FR-10 | Delivered | Accuracy = mean of the latest three rounds; mastery = accuracy − min(4 × dueCards, 24), clamped and null while accuracy is null (`toEntry` in `routes/library.ts`). |
 | FR-11 | Delivered, check pending | `POST /api/solve` with vision model, OCR fallback (`tesseract.js`), 422 `OCR_EMPTY` and 400 `NOT_AN_IMAGE`; `client/app/solve.tsx`. Verified by code inspection and manual checks only; the OCR path depends on language data downloaded at run time, and the vision path needs a configured model. |
 | FR-12 | Delivered | `POST /api/search` limits the query to 2–200 characters, searches only the caller's outlines and cards, checks citations and falls back to `provider: "fallback"` without a key (`services/ai/search.ts`); fallback path covered by the automated suite's blank-key setup, AI path depends on the provider. |
 | FR-13 | Delivered | Markdown export with sanitised file name, download on web and share sheet on native (`client/lib/doc.ts`); browser download checked in the walkthrough, native share not yet checked on a device. |
-| FR-14 | Delivered | Post/list/filter/open/answer/accept/delete; asker-only acceptance returns 403 `NOT_QUESTION_OWNER`; ownership on every write (`routes/community.ts`). No automated case for the asker-only rule yet (5.4); the keyboard and error-placement defect found here is written up in 5.3.2 and re-checked in the browser, Android pending. |
-| FR-15 | Delivered | Nickname and password change, resolve-all, account deletion by cascade, `GET /api/stats`; profile update p95 3.9 ms, statistics p95 15.9 ms (Table 6.1). Account deletion verified by code inspection (`routes/auth.ts`). |
+| FR-14 | Delivered | Post/list/filter/open/answer/accept/delete; asker-only acceptance returns 403 `NOT_QUESTION_OWNER`; ownership on every write (`routes/community.ts`). Covered by TC-I17–TC-I20; the keyboard and error-placement defect found here is written up in 5.3.2 and re-checked in the browser, Android pending. |
+| FR-15 | Delivered | Nickname and password change, resolve-all, account deletion by cascade plus explicit removal of the user's `StudyPlan` rows, `GET /api/stats`; profile update p95 3.9 ms, statistics p95 15.9 ms (Table 6.1). Account deletion covered by TC-I05, including the plan assertion. |
+| FR-16 | Delivered | `services/learner/kc.ts` extracts components (model or fallback) and tags cards; TC-C01–TC-C02 and TC-L01 cover extraction, tagging and the fallback path. The AI-backed prompt is exercised only with a configured key. |
+| FR-17 | Delivered | `services/learner/bkt.ts` and `engine.ts` update mastery and error types inside the attempt transaction; TC-K01–TC-K04, TC-L04 and TC-L05 cover monotonicity, thresholds, error classification and the API path. |
+| FR-18 | Delivered | `services/learner/planner.ts`, `routes/plan.ts` and `engine.ts` produce and store a budgeted, prerequisite-aware plan; TC-P01–TC-P04, TC-L02, TC-L03, TC-L06 and TC-L07 cover the constraints and API. UI path (`app/(tabs)/index.tsx` plan card, skip and kp-scoped practice) is manual only. |
+| FR-19 | Delivered | Skipped-card handling in `routes/attempts.ts`, review and plan skip, and share-to-community; TC-SK-01–TC-SK-07, SH-01 and TC-C03–TC-C04 cover the API behaviour. The share confirmation and collapsed answer are checked by eye in the browser, with no automated client test. |
 
 ### Table 6.4 — Non-functional requirements against delivery
 
 | ID | Status | Basis |
 |---|---|---|
 | NFR-01 | Verified | Bulk of the evidence is automated: cross-user 404 cases (TC-B08–B13) and the unauthenticated 401 case (TC-B14); bcrypt cost 10 visible in `routes/auth.ts`; JWT expiry set at signing. |
-| NFR-02 | Verified | 9 extraction cases and 15 boundary cases in `server/tests/`; zod schemas in all 13 route files; `middleware/error.ts` maps 400/401/403/404/413/422/500. |
+| NFR-02 | Verified | 9 extraction cases, 12 learner cases and 67 boundary cases in `server/tests/`; zod schemas in all 14 route files; `middleware/error.ts` maps 400/401/403/404/413/422/500. |
 | NFR-03 | Met for the measured scope | 16 of 16 non-AI endpoints have p95 ≤ 66.7 ms against the 300 ms target (Table 6.1), measured over 50 requests each on the demonstration dataset over loopback. Not claimed for AI calls, concurrent load, larger datasets or on-device network conditions (6.1.3). |
 | NFR-04 | Verified | `tests/setup-env.ts` blanks `AI_API_KEY` and `AI_BASE_URL`, TC-B15 asserts `aiEnabled: false` during the suite, and all generation cases pass on the rule-based path; health endpoint and fallback generator in `services/ai/fallback.ts`. |
 | NFR-05 | Not yet verified | Empty states exist on every primary screen (`docs/empty-state-walkthrough.md`), but the 4-of-5 target needs the volunteer session in 6.2; no completion rate exists yet. |
-| NFR-06 | Partly verified | The same client runs as Expo Web and reaches the API through one base URL (`client/lib/api.ts`); the Android build is not yet produced, so the second half of the requirement is open. |
-| NFR-07 | Verified by inspection | Every query is scoped by the authenticated user id, uploads use multer `memoryStorage`, and provider calls happen only when the user triggers generation, solve or search; 7 cross-user cases exercise the scoping. |
+| NFR-06 | Partly verified | The same client runs as Expo Web and reaches the API through one base URL (`client/lib/api.ts`); an arm64-v8a release APK (debug-signed) was built on 26 December (`03_Submission/Polaris_Team14_android.apk`) and installed/launched checks on a physical device are still pending. |
+| NFR-07 | Verified by inspection | Every query is scoped by the authenticated user id, uploads use multer `memoryStorage`, and provider calls happen only when the user triggers generation, solve or search; the cross-user cases exercise the scoping on documents, decks, cards, plans and community rows. |
 
-**Scope boundaries kept.** Offline storage, deck sharing in the community, and native push reminders were left out of scope in Section 2 and none was added: the community holds questions and answers only, the client requires a reachable API, and reminders are the due list on the home screen and review queue. Two requirements are delivered in code but rest on evidence thinner than the rest: FR-11 (photo solve) and the client-only parts of FR-06, FR-13 and FR-14, which have no automated cases because the client has no test runner; the pending Android checks in `docs/team-plan.md` §10 are the cheapest way to close the device half of that gap.
+**Scope boundaries kept.** Offline storage, deck sharing in the community, and native push reminders were left out of scope in Section 2 and none was added: the community holds questions and answers only, the client requires a reachable API, and reminders are the due list on the home screen and review queue. Two requirements are delivered in code but rest on evidence thinner than the rest: FR-11 (photo solve) and the client-only parts of FR-06, FR-13 and FR-14, which have no automated cases because the client has no test runner; the pending Android checks in `docs/team-plan.md` §10 are the cheapest way to close the device half of that gap. The learner-model requirements (FR-16–FR-19) are backed by deterministic tests and API integration cases, but no student has yet been observed using the profile or the plan, so their value in real revision remains a hypothesis for the session in 6.2 to test.
 
 ## 6.4 Comparison with Anki and Quizlet
 
-The comparison below is the team's judgement against stated criteria (the full criteria are in `docs/evaluation.md`), not a user study; ratings are 1–5 where 5 means the most complete treatment of that dimension by the named products and Polaris combined.
+The comparison below is the team's judgement against stated criteria (the full criteria are in `docs/evaluation.md`), not a user study; ratings are 1–5 where 5 means the most complete treatment of that dimension by the named products and Polaris combined. The first ten dimensions were agreed on 12 December; the two learner-model rows were added on 26 December after the BKT and plan features were implemented.
 
 | Dimension | Anki | Quizlet | Polaris | Basis |
 |---|---|---|---|---|
@@ -114,9 +118,11 @@ The comparison below is the team's judgement against stated criteria (the full c
 | Scheduling completeness | 5 | 2 | 3 | Anki exposes FSRS/SM-2 parameters; Polaris has a simplified SM-2 (quality 2/4/5, easiness 1.3–2.8) without suspend or bury. |
 | Locating mistakes | 2 | 1 | 5 | Wrong answers are aggregated per outline and fed back as section-level weak points; Anki's leech stops at the card. |
 | Mastery presentation | 2 | 3 | 4 | Polaris's mastery subtracts a due-card penalty so seen-but-not-recalled material scores lower. |
+| Component-level mastery model | 2 | 2 | 5 | Anki schedules cards but has no per-knowledge-component probability or error type; Quizlet reports round and set scores; Polaris runs BKT per knowledge component with concept-gap, memory-decay and careless classification. |
+| Daily plan under a time budget | 1 | 2 | 5 | Anki presents a due queue and Quizlet a set-level reminder; Polaris builds a multi-day plan from mastery, prerequisites and a daily minute budget, and marks untested and skipped components for prioritised testing. |
 | Community and sharing | 4 | 5 | 3 | Polaris has in-app questions and answers only; no shared decks. |
 | Time to first practice | 2 | 5 | 4 | Polaris: register → paste material → generate → answer; empty states guide each screen. |
-| Platforms and offline | 5 | 4 | 2 | Polaris runs on Expo Web and an Android build that is not yet packaged; no offline cache. |
+| Platforms and offline | 5 | 4 | 3 | Polaris runs on Expo Web and as an arm64-v8a Android APK (debug-signed, 26 December); no offline cache. |
 | Cost | 5 | 2 | 5 | Anki is free and open source; Polaris is free and the AI provider is optional and configurable. |
 
 The trade-off is explicit: Polaris is narrower than either product on scheduling depth and ecosystem, and stronger on locating what to revise inside the student's own material. The first is a design boundary (simplified scheduling, no deck market) rather than a defect to hide; the second is the claim the direction engine and mastery figures exist to support. The UX half of that claim, whether a new user actually follows the direction, is exactly what the session in 6.2 has to show.
@@ -125,10 +131,10 @@ The trade-off is explicit: Polaris is narrower than either product on scheduling
 
 ## 写作说明（给组内看，不进报告）
 
-- 6.1 的数据来自 2026-12-21 13:01 UTC（北京时间 21:01）一次实测：`server/scripts/bench.ts`（本次新增）对副本库 `prisma/perf.db` 上以 4399 端口、AI 置空启动的后端跑 16 个接口 × 50 次（另各 5 次预热），800 次全部 2xx，最高 p95 为登录 66.7 ms。副本库测完已删，`dev.db` 与 `.env` 未动。
+- 6.1 的数据来自 2026-12-21 13:01 UTC（北京时间 21:01）一次实测：`server/scripts/bench.ts`（本次新增）对副本库 `prisma/perf.db` 上以 4399 端口、AI 置空启动的后端跑 16 个接口 × 50 次（另各 5 次预热），800 次全部 2xx，最高 p95 为登录 66.7 ms。副本库测完已删，`dev.db` 与 `.env` 未动。该次测量早于 12-25 晚的 BKT/计划扩展，6.1.3 已写明 `/api/plan` 与 `POST /api/attempts` 的新 BKT 写入不在表内。
 - 表 6.1 原样取自脚本输出，只把数字统一到 1 位小数；重跑命令写在 `server/scripts/bench.ts` 文件头。样本库规模很小（2 篇提纲、2 个卡组 6+5 张卡），6.1.3 已把「回环、串行、单机、tsx、小数据集、无并发」六条限制全部写明，别让排版把这段删了。
 - 6.2 没有任何用户数据：不写完成率、不写时间、不写反馈原话；表 6.2 全格为「待测」，等 `docs/usability.md` 出来后替换并同步 NFR-05 状态（表 6.4）与 02-requirements 第 100 行的待补说明。
-- 6.3 的 FR/NFR 状态逐条对照 02-requirements.md；FR-11、FR-06/13/14 的客户端部分明说「无自动化用例」，与 5.4 口径一致。改代码后如加了 planFor / attempts 事务 / 答疑权限的用例，需回填 Table 6.3 对应行与 5.2、5.4。
-- 6.4 的星级来自 `docs/evaluation.md`（12-12，C4 底稿），已注明是小组按判据打分、不是用户研究。
-- 待人工回填：6.1 的 Android 真机/冷启动与 AI 调用 `durationMs`（需 key 与真机）、6.2 的 5 人测试、6.3 NFR-06 的 APK。
+- 6.3 的 FR/NFR 状态逐条对照 02-requirements.md；12-26 已补 FR-16–FR-19 与 BKT/计划/跳过分享相关证据，并修正 FR-05/FR-09/FR-14/FR-15 的旧「无自动化用例」表述。表 6.4 的 NFR-06 已改为「APK 已打、真机走查未做」。
+- 6.4 的星级来自 `docs/evaluation.md`（12-12，C4 底稿；12-26 增补 BKT 与每日计划两行、APK 状态），已注明是小组按判据打分、不是用户研究。
+- 待人工回填：6.1 的 Android 真机/冷启动与 AI 调用 `durationMs`（需 key 与真机）、6.2 的 5 人测试；APK 已于 12-26 打出但真机走查未做。最终 PDF 的页面数为 36 页，高于团队计划的 20–25 页目标；若课程严格要求页数，可裁减测试用例明细表或数据库逐字段表。
 - 术语沿用前文：outline、deck、practice round（`attempts` 只作表名/字段）、direction engine、mastery、wrong answer、due、section、provider、fallback。

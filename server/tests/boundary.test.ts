@@ -260,18 +260,24 @@ describe('鉴权：注册、登录与改密边界', () => {
     userId = ((await me.json()) as { user: { id: string } }).user.id;
   });
 
-  it('注销账号级联删除本人文档，旧 token 随即失效', async () => {
+  it('注销账号级联删除本人文档与复习计划，旧 token 随即失效', async () => {
     const doc = await post('/documents', token, {
       title: '注销前的提纲',
       content: '这篇提纲用来验证注销账号时数据会被一并删掉，正文长度超过五十个字符。',
     });
     expect(doc.status).toBe(201);
 
+    // 先让这个账号生成一份专属计划，验证注销时 StudyPlan 不会残留成孤儿数据
+    const plan = await fetch(`${base}/plan`, { headers: headers(token) });
+    expect(plan.status).toBe(200);
+
     const removed = await fetch(`${base}/auth/account`, { method: 'DELETE', headers: headers(token) });
     expect(removed.status).toBe(204);
 
     const left = await prisma.document.count({ where: { userId } });
     expect(left).toBe(0);
+    const plansLeft = await prisma.studyPlan.count({ where: { userId } });
+    expect(plansLeft).toBe(0);
     const me = await fetch(`${base}/auth/me`, { headers: headers(token) });
     expect(me.status).toBe(401);
     expect(await errorCode(me)).toBe('USER_NOT_FOUND');

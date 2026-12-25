@@ -23,6 +23,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 - [关键设计](#关键设计)
 - [测试](#测试)
 - [截图与演示](#截图与演示)
+- [交付物](#交付物)
 - [团队分工](#团队分工)
 
 ## 功能
@@ -69,12 +70,15 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 
 ```
 Polaris/
+├── 03_Submission/             # Final Report PDF 与 Android APK
 ├── client/                    # Expo App
+│   ├── assets/icon.png        # 应用图标（app.json 引用）
 │   ├── app/
 │   │   ├── _layout.tsx        # 根布局 + 登录守卫
 │   │   ├── (auth)/            # 登录、注册
 │   │   ├── (tabs)/            # 首页、我的库、错题、社区
 │   │   ├── library/new.tsx    # 新建提纲（贴材料 → 归纳 → 入库）
+│   │   ├── library/folder.tsx # 科目文件夹：查看该科目的提纲与导入材料
 │   │   ├── deck/              # 新建卡组、卡组详情（从提纲出题后进入）
 │   │   ├── quiz/[deckId]/     # 答题、成绩
 │   │   ├── community/         # 提问、问题详情
@@ -96,7 +100,8 @@ Polaris/
 │       ├── services/learner/  # 知识点抽取与打标 kc.ts、BKT 掌握度 bkt.ts、计划排程 planner.ts、编排 engine.ts
 │       ├── lib/srs.ts         # SM-2 纯函数
 │       └── middleware/        # 认证、统一错误处理
-└── docs/                      # 报告大纲、评分点核对表、方案与分工
+├── demo.mp4                   # 约 1 分钟功能演示视频（录屏 + 中文字幕）
+└── docs/                      # 报告、评分点核对表、方案与分工、界面截图（screenshots/）
 ```
 
 ## 快速开始
@@ -304,14 +309,29 @@ npm test
 
 ## 截图与演示
 
-> 待补：4 张界面截图（首页方向 / 我的库 / 答题 / 社区）与 1–3 分钟演示视频链接。截图重截后放 `docs/logs/shots/<日期>/`，旧版 `docs/logs/shots/2026-12-11/` 文案已过期不作提交素材；镜头要求见 [`docs/demo-script.md`](docs/demo-script.md) B1。
+约 1 分钟功能演示视频（2026-12-26 录制，Expo Web 实跑，带中文字幕）：[**▶ 播放演示视频 demo.mp4**](demo.mp4)
+
+视频覆盖流程：登录 → 首页「今日复习方向 / 今日专属计划」→ 我的库与科目文件夹 → 提纲详情 → 按知识点练习 → 交卷与成绩 → 错题本 → 社区问答。
 
 | 页面 | 截图 |
 |---|---|
-| 首页（今日复习方向） | 待重截 |
-| 我的库 | 待重截 |
-| 答题 | 待重截 |
-| 社区 | 待重截 |
+| 首页（今日复习方向 + 专属计划） | ![首页-今日复习方向](docs/screenshots/01-home.png) |
+| 我的库 | ![我的库](docs/screenshots/02-library.png) |
+| 答题 | ![答题页](docs/screenshots/03-quiz.png) |
+| 社区 | ![社区问答](docs/screenshots/04-community.png) |
+
+截图与视频使用演示账号 `demo@mu.ie` / `demo1234` 的数据；把演示库改乱后，在 `server/` 下执行 `npx tsx scripts/seed-demo.ts` 即可恢复。截图另存于 `docs/logs/shots/2026-12-26/`。
+
+## 交付物
+
+| 交付物 | 文件 | 说明 |
+|---|---|---|
+| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿版；正文按当前代码更新到 13 张表 / 43 端点 / 119 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/` |
+| Android APK | [03_Submission/Polaris_Team14_android.apk](03_Submission/Polaris_Team14_android.apk) | arm64-v8a release 构建（debug 签名）；内置后端地址 `http://192.168.1.101:4000/api`，换网络时用 `EXPO_PUBLIC_API_URL` 重新打包 |
+| 演示视频 | [demo.mp4](demo.mp4) | 约 1 分钟，Expo Web 实跑录屏 + 中文字幕 |
+| 界面截图 | [docs/screenshots/](docs/screenshots/) | 首页 / 我的库 / 答题 / 社区，1280×900 |
+
+报告用到的 119 例测试与 43 个端点均在 2026-12-26 实跑通过；仍待人工完成的事项是 5 人可用性测试、Android 真机走查与最终 zip 打包。
 
 ## 团队分工
 
