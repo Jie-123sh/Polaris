@@ -1,12 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import FolderIcon from '../../components/FolderIcon';
 import { Button, Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import type { Library, LibraryDoc } from '../../lib/types';
+import type { Library } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
-// 我的库：按科目归档的提纲集合。每篇带自己的练习数据，才叫「专门」
+// 我的库：首页只展示「科目文件夹」，点进文件夹才看里面的文件
 export default function LibraryScreen() {
   const router = useRouter();
   const [library, setLibrary] = useState<Library | null>(null);
@@ -48,32 +49,47 @@ export default function LibraryScreen() {
         title="我的库"
         subtitle={
           summary && summary.documents > 0
-            ? `${summary.documents} 篇提纲 · ${summary.subjects} 个科目${summary.avgAccuracy === null ? '' : ` · 平均 ${summary.avgAccuracy}%`}`
-            : '你自己的提纲都存在这里，复习方向从这里算'
+            ? `${summary.subjects} 个科目文件夹 · ${summary.documents} 篇材料${summary.avgAccuracy === null ? '' : ` · 平均正确率 ${summary.avgAccuracy}%`}`
+            : '每科一个文件夹，课件和提纲按科目归好'
         }
       />
 
-      <Button label="新建提纲" onPress={() => router.push('/library/new')} style={{ marginBottom: spacing.lg }} />
+      <Button
+        label="导入材料生成提纲"
+        onPress={() => router.push('/library/new')}
+        style={{ marginBottom: spacing.lg }}
+      />
 
       <ErrorText message={error} />
 
       {subjects.length === 0 ? (
-        <Empty title="库还是空的" hint="贴一段课件或笔记，生成第一篇提纲，之后每次打开都会告诉你该复习哪一节" />
+        <Empty title="还没有科目文件夹" hint="导入第一份课件后会自动识别科目并建好文件夹；也可以先打开一篇文档改「归属科目」建文件夹" />
       ) : (
         subjects.map((group) => (
-          <View key={group.name} style={styles.group}>
-            <View style={styles.groupHead}>
-              <Text style={styles.groupName}>{group.name}</Text>
-              <Text style={styles.groupMeta}>
-                {group.count} 篇{group.dueCards > 0 ? ` · ${group.dueCards} 张到期` : ''}
+          <Pressable
+            key={group.name}
+            style={({ pressed }) => [styles.folderCard, pressed && { opacity: 0.85 }]}
+            onPress={() =>
+              router.push({ pathname: '/library/folder', params: { name: group.name } })
+            }
+          >
+            <FolderIcon size={44} />
+            <View style={styles.folderBody}>
+              <Text style={styles.folderName} numberOfLines={1}>
+                {group.name}
+              </Text>
+              <Text style={styles.folderMeta}>
+                {group.count} 篇文件{group.dueCards > 0 ? ` · ${group.dueCards} 张题到期` : ''}
               </Text>
             </View>
-            {group.documents.map((doc) => (
-              <DocRow key={doc.id} doc={doc} onPress={() => router.push(`/documents/${doc.id}`)} />
-            ))}
-          </View>
+            <Text style={styles.folderArrow}>›</Text>
+          </Pressable>
         ))
       )}
+
+      {subjects.length > 0 ? (
+        <Text style={styles.folderTip}>点文件夹查看里面的文件；在文档详情页改「归属科目」可以把文件移到别的科目文件夹</Text>
+      ) : null}
 
       <Pressable style={styles.allLink} onPress={() => router.push('/documents')}>
         <Text style={styles.allLinkText}>全部文档（含检索记录）›</Text>
@@ -82,36 +98,8 @@ export default function LibraryScreen() {
   );
 }
 
-function DocRow({ doc, onPress }: { doc: LibraryDoc; onPress: () => void }) {
-  const mastery = doc.mastery;
-  return (
-    <Pressable style={({ pressed }) => [styles.docCard, pressed && { opacity: 0.85 }]} onPress={onPress}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.docTitle} numberOfLines={1}>
-          {doc.title}
-        </Text>
-        <Text style={styles.docMeta}>
-          {doc.charCount} 字 · {doc.cardCount > 0 ? `${doc.cardCount} 道题` : '未出题'}
-          {doc.accuracy !== null ? ` · 正确率 ${doc.accuracy}%` : ''}
-          {doc.dueCards > 0 ? ` · ${doc.dueCards} 张到期` : ''}
-        </Text>
-        {mastery !== null ? (
-          <View style={styles.bar}>
-            <View style={[styles.barFill, { width: `${mastery}%` }]} />
-          </View>
-        ) : null}
-      </View>
-      <Text style={styles.docArrow}>›</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  group: { marginBottom: spacing.xl },
-  groupHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: spacing.sm },
-  groupName: { fontSize: fontSize.body, fontWeight: '700', color: colors.text },
-  groupMeta: { fontSize: fontSize.caption, color: colors.textMuted },
-  docCard: {
+  folderCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
@@ -120,12 +108,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    gap: spacing.md,
   },
-  docTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.text },
-  docMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
-  bar: { height: 4, borderRadius: 2, backgroundColor: colors.primarySoft, marginTop: spacing.sm, overflow: 'hidden' },
-  barFill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
-  docArrow: { color: colors.textMuted, fontSize: 22, fontWeight: '300', marginLeft: spacing.sm },
+  folderBody: { flex: 1 },
+  folderName: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
+  folderMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
+  folderArrow: { color: colors.textMuted, fontSize: 24, fontWeight: '300' },
+  folderTip: { fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
   allLink: { alignItems: 'center', paddingVertical: spacing.lg },
   allLinkText: { fontSize: fontSize.caption, color: colors.textMuted },
 });

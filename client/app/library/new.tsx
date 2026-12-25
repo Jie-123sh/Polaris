@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import MarkdownBlocks from '../../components/MarkdownBlocks';
@@ -17,6 +17,8 @@ interface Outline {
 
 export default function NewOutlineScreen() {
   const router = useRouter();
+  const { subject: folderSubjectParam } = useLocalSearchParams<{ subject?: string }>();
+  const folderSubject = (folderSubjectParam || '').trim();
   const [text, setText] = useState('');
   const sourceNameRef = useRef<string>('');
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -140,7 +142,7 @@ export default function NewOutlineScreen() {
         title: outline.title,
         content: outline.markdown,
         kind: 'outline',
-        subject: outline.subject?.trim() || undefined,
+        subject: folderSubject || outline.subject?.trim() || undefined,
       });
       router.replace(`/documents/${res.document.id}`);
     } catch (e) {
@@ -215,9 +217,15 @@ export default function NewOutlineScreen() {
         <View style={{ marginTop: spacing.xl }}>
           <Text style={styles.sectionLabel}>提纲预览（与保存、导出后的版式一致）</Text>
           <View style={styles.subjectRow}>
-            {outline.subject ? <Text style={styles.subjectBadge}>{outline.subject}</Text> : null}
+            {folderSubject || outline.subject ? (
+              <Text style={styles.subjectBadge}>{folderSubject || outline.subject}</Text>
+            ) : null}
             <Text style={styles.subjectHint}>
-              {outline.provider === 'fallback' ? '模型本次未返回结果，已退回规则归纳' : '标题与科目已自动生成'}
+              {folderSubject
+                ? `将从属于文件夹：${folderSubject}`
+                : outline.provider === 'fallback'
+                  ? '模型本次未返回结果，已退回规则归纳'
+                  : '标题与科目已自动生成'}
             </Text>
           </View>
 
