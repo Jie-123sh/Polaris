@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, CardBox, ErrorText, Field, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
@@ -10,15 +10,15 @@ import { colors, fontSize, radius, spacing } from '../../theme';
 
 interface Outline {
   title: string;
+  subject?: string;
   sections: { heading: string; points: string[] }[];
   provider: 'ai' | 'fallback';
 }
 
 export default function NewOutlineScreen() {
   const router = useRouter();
-  const [title, setTitle] = useState('');
-  const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
+  const sourceNameRef = useRef<string>('');
   const [pasteOpen, setPasteOpen] = useState(false);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,20 +28,21 @@ export default function NewOutlineScreen() {
 
   const markdown = useMemo(() => (outline ? outlineToMarkdown(outline) : ''), [outline]);
 
-  // 拿到材料文字后直接生成简介，不用再点一次按钮
-  const generateFrom = async (raw: string) => {
+  // 拿到材料文字后直接生成标题、科目和提纲，不用手填也不用多点按钮
+  const generateFrom = async (raw: string, fileName?: string) => {
     const clean = raw.trim();
     if (clean.length < 50) {
       setError('材料至少 50 个字，太短归纳不出结构');
       return;
     }
+    if (fileName) sourceNameRef.current = fileName;
     setBusy(true);
     setError(null);
     setOutline(null);
     try {
       const res = await api.post<Outline>('/outline', {
         text: clean,
-        title: title.trim() || undefined,
+        fileName: sourceNameRef.current || undefined,
       });
       setOutline(res);
     } catch (e) {
@@ -82,7 +83,7 @@ export default function NewOutlineScreen() {
       // 多页讲义可以连着拍，已有内容就往后接，接完自动重新生成
       const merged = text.trim() ? `${text.trim()}\n${res.text}` : res.text;
       setText(merged);
-      await generateFrom(merged);
+      await generateFrom(merged, sourceNameRef.current || '课堂拍照讲义');
     } catch (e) {
       setError(e instanceof Error ? e.message : '识别失败');
     } finally {
@@ -124,7 +125,7 @@ export default function NewOutlineScreen() {
       const res = await api.upload<{ text: string; provider: string; kind?: string }>('/outline/extract', form);
       const merged = text.trim() ? `${text.trim()}\n\n${res.text}` : res.text;
       setText(merged);
-      await generateFrom(merged);
+      await generateFrom(merged, name);
     } catch (e) {
       setError(e instanceof Error ? e.message : '导入失败');
     } finally {
@@ -138,10 +139,10 @@ export default function NewOutlineScreen() {
     setError(null);
     try {
       const res = await api.post<{ document: { id: string } }>('/documents', {
-        title: title.trim() || outline.title,
+        title: outline.title,
         content: markdown,
         kind: 'outline',
-        subject: subject.trim() || undefined,
+        subject: outline.subject?.trim() || undefined,
       });
       router.replace(`/documents/${res.document.id}`);
     } catch (e) {
@@ -165,10 +166,7 @@ export default function NewOutlineScreen() {
       </Pressable>
 
       <Text style={styles.title}>新建提纲</Text>
-      <Text style={styles.subtitle}>拍课件、选文件（PDF / Word / PPT）或粘贴文字，自动按图解提纲体例整理考点块</Text>
-
-      <Field label="标题（可不填，默认取材料第一行）" value={title} onChangeText={setTitle} placeholder="例如：React Hooks 基础" />
-      <Field label="科目（用于归档）" value={subject} onChangeText={setSubject} placeholder="例如：CS385 移动应用开发" />
+      <Text style={styles.subtitle}>选文件（PDF / Word / PPT）、拍照或粘贴文字，标题、科目和考点提纲全部自动生成并归档</Text>
 
       <View style={styles.importRow}>
         <Pressable style={styles.importBtn} onPress={() => importFromImage(true)} disabled={photoBusy || busy}>
@@ -219,6 +217,12 @@ export default function NewOutlineScreen() {
         <View style={{ marginTop: spacing.xl }}>
           <Text style={styles.sectionLabel}>提纲预览</Text>
           <Text style={styles.outlineTitle}>{outline.title}</Text>
+          {outline.subject ? (
+            <View style={styles.subjectRow}>
+              <Text style={styles.subjectBadge}>{outline.subject}</Text>
+              <Text style={styles.subjectHint}>科目已自动识别，保存后按此归档</Text>
+            </View>
+          ) : null}
           {outline.provider === 'fallback' ? (
             <Text style={styles.hint}>模型这次没返回结果，暂时退回按句子抽要点；可重试一次。</Text>
           ) : (
@@ -290,7 +294,19 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
   legendRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -spacing.sm, marginBottom: spacing.md },
   legendTag: { fontSize: fontSize.caption, fontWeight: '700', marginRight: spacing.sm },
-  outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
+  outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
+  subjectRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+  subjectBadge: {
+    fontSize: fontSize.caption,
+    fontWeight: '700',
+    color: colors.primary,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+  },
+  subjectHint: { fontSize: fontSize.caption, color: colors.textMuted },
   hint: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 18 },
   heading: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
   pointRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },

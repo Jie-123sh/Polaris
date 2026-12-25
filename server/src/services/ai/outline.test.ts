@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { splitSourceForOutline } from './outline';
+import { cleanOutlineTitle, splitSourceForOutline } from './outline';
+
+describe('提纲标题清洗（自动生成标题不带分段后缀）', () => {
+  it('去掉模型从分段说明带出的「（第1段）」等后缀', () => {
+    expect(cleanOutlineTitle('CS380FZ 多媒体通信复习提纲（第1段）')).toBe('CS380FZ 多媒体通信复习提纲');
+    expect(cleanOutlineTitle('移动应用开发 - 第2段')).toBe('移动应用开发');
+    expect(cleanOutlineTitle('Outline (Part 1)')).toBe('Outline');
+    expect(cleanOutlineTitle('多媒体通信')).toBe('多媒体通信');
+  });
+});
 
 describe('提纲材料分段送模型（不再只送前 6000 字）', () => {
   it('5 万字以内的材料一次性整段送模型，不截断', () => {

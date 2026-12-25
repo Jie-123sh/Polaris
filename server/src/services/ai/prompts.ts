@@ -69,18 +69,22 @@ export const OUTLINE_SYSTEM_PROMPT = [
   '9. 每条要点开头带且只带一个语义标签（标签和正文之间空一格）：',
   '   [术语] = 核心概念与定义（蓝）；[要点] = 机制与实现步骤（绿）；[易错] = 易混点与常见错误（红）；[数字] = 关键数字、参数、公式（紫）；[考点] = 必背结论与记忆提示（橙）。',
   '   例：「[数字] Vertices 设 22，Radius 0.04 m」。无法归类的普通补充可以不写标签。',
+  '【标题与科目】',
+  '12. title 自动拟定：20 字以内、直接点明课程内容（如「多媒体通信考点提纲」），严禁出现「第1段」「（第N段）」「Part N」等分段字样。',
+  '13. subject 自动识别科目归档名：优先取材料页眉或文件名里的课程代码 + 课程中文名（如「CS380FZ 多媒体通信」），找不到课程代码就写学科名（如「多媒体通信」），10–24 字，不要加「科目：」前缀。',
   '【忠实度与格式】',
   '10. 只依据材料内容，不补充材料以外的事实或数字；语言与材料一致。讲义页码、办公室门牌、教师邮箱、翻页提示等行政性信息不要写进考点要点，[考点] 标签只留给必背结论与记忆提示。',
   '11. 只输出 JSON，不要 Markdown 代码块：',
-  '{"title":"提纲标题","sections":[{"heading":"考点块标题","points":["[术语] …","[要点] …","[数字] …"]}]}',
+  '{"title":"提纲标题","subject":"CS380FZ 多媒体通信","sections":[{"heading":"考点块标题","points":["[术语] …","[要点] …","[数字] …"]}]}',
 ].join('\n');
 
-export function buildOutlinePrompt(title: string, sourceText: string, partNote?: string): string {
+export function buildOutlinePrompt(title: string, sourceText: string, partNote?: string, fileName?: string): string {
   return [
     `材料标题：${title}`,
+    ...(fileName ? [`原始文件名：${fileName}`] : []),
     ...(partNote ? [`分段说明：${partNote}`] : []),
     '输出格式（严格遵守）：',
-    '{"title":"提纲标题","sections":[{"heading":"考点块标题","points":["[标签] 要点短语"]}]}',
+    '{"title":"提纲标题（不含第N段）","subject":"课程代码+科目名","sections":[{"heading":"考点块标题","points":["[标签] 要点短语"]}]}',
     '材料开始：',
     '"""',
     sourceText,

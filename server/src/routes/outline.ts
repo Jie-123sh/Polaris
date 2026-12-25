@@ -65,6 +65,7 @@ const bodySchema = z
   .object({
     text: z.string().trim().min(50, '文本至少 50 个字符').optional(),
     title: z.string().trim().max(60).optional(),
+    fileName: z.string().trim().max(200).optional(),
     deckId: z.string().min(1).optional(),
   })
   .refine((value) => Boolean(value.text) !== Boolean(value.deckId), {
@@ -96,7 +97,7 @@ outlineRouter.post(
       sourceTitle = firstLine.replace(/^#{1,6}\s*/, '').trim().slice(0, 30) || '未命名提纲';
     }
 
-    const outline = await generateOutline(sourceTitle, sourceText);
+    const outline = await generateOutline(sourceTitle, sourceText, input.fileName);
     res.json(outline);
   }),
 );
