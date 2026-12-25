@@ -15,4 +15,4 @@ Polaris is a personal outline library for university revision. A student pastes 
   2. 若 6.1 复测（`server/scripts/bench.ts` 重跑）数值有变，改「66.7 ms」与「16 个」两处。
   3. 用例数最新为 Seventy-six / 76 例（2026-12-25 下午补多格式导出后由 67 改为 76，01/04/05 同步）；若提交前再补测试，四处一起改。
 - **术语**：`outline`、`section`、`deck`、`direction` 与 01/03/06 一致；不出现 `flashcard`、`card set` 这类会在 Anki/Quizlet 对比段造成口径漂移的词。
-- **排版**：单独一页，放在标题页之后、目录之前，不加章号；本段 212 词，排版后不足一页。
+- **排版**：单独一页，放在标题页之后、目录之前，不加章号；本段 214 词，排版后不足一页。
