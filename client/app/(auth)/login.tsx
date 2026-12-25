@@ -1,9 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button, ErrorText, Field, Screen } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
-import { colors, fontSize, spacing } from '../../theme';
+import { colors, fontSize, radius, spacing } from '../../theme';
 
 export default function LoginScreen() {
   const { signIn, signInAsGuest } = useAuth();
@@ -47,38 +48,49 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <View style={styles.brand}>
+      <View style={styles.hero}>
+        <View style={styles.logoBadge}>
+          <Ionicons name="sparkles" size={26} color="#fff" />
+        </View>
         <Text style={styles.logo}>Polaris</Text>
         <Text style={styles.tagline}>把笔记变成题，答错的题会自己回来找你</Text>
       </View>
 
-      <ErrorText message={error} />
+      <View style={styles.panel}>
+        <ErrorText message={error} />
 
-      <Field
-        label="账号"
-        value={account}
-        onChangeText={setAccount}
-        placeholder="输入分配给你的 8 位数字账号"
-        autoCapitalize="none"
-        keyboardType="default"
-        autoComplete="username"
-      />
-      <Text style={styles.accountHint}>注册邮箱仅用于分配账号；老用户也可输注册邮箱登录一次自动补发数字账号</Text>
-      <Field
-        label="密码"
-        value={password}
-        onChangeText={setPassword}
-        placeholder="至少 8 位"
-        secureTextEntry
-      />
+        <Field
+          label="账号"
+          value={account}
+          onChangeText={setAccount}
+          placeholder="输入分配给你的 8 位数字账号"
+          autoCapitalize="none"
+          keyboardType="default"
+          autoComplete="username"
+        />
+        <Text style={styles.accountHint}>注册邮箱仅用于分配账号；老用户也可输注册邮箱登录一次自动补发数字账号</Text>
+        <Field
+          label="密码"
+          value={password}
+          onChangeText={setPassword}
+          placeholder="至少 8 位"
+          secureTextEntry
+        />
 
-      <Button
-        label="登录"
-        onPress={submit}
-        loading={busy}
-        disabled={guestBusy}
-        style={{ marginTop: spacing.sm }}
-      />
+        <Button
+          label="登录"
+          onPress={submit}
+          loading={busy}
+          disabled={guestBusy}
+          style={{ marginTop: spacing.xs }}
+        />
+      </View>
+
+      <View style={styles.divider}>
+        <View style={styles.dividerLine} />
+        <Text style={styles.dividerText}>或</Text>
+        <View style={styles.dividerLine} />
+      </View>
 
       <Button
         label="先逛逛，跳过登录"
@@ -86,9 +98,11 @@ export default function LoginScreen() {
         onPress={skip}
         loading={guestBusy}
         disabled={busy}
-        style={{ marginTop: spacing.sm }}
       />
-      <Text style={styles.guestHint}>游客模式无需注册，数据留在这台设备，退出登录即清空</Text>
+      <View style={styles.guestRow}>
+        <Ionicons name="information-circle-outline" size={14} color={colors.textMuted} style={{ marginTop: 1 }} />
+        <Text style={styles.guestHint}>游客模式无需注册，数据留在这台设备，退出登录即清空</Text>
+      </View>
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>还没有账号？</Text>
@@ -101,9 +115,28 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  brand: { marginTop: spacing.xxl, marginBottom: spacing.xxl },
-  logo: { fontSize: 34, fontWeight: '800', color: colors.primary, letterSpacing: -0.5 },
-  tagline: { marginTop: spacing.sm, fontSize: fontSize.body, color: colors.textMuted, lineHeight: 22 },
+  hero: { alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.xl },
+  logoBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+    boxShadow: '0 10px 24px rgba(47, 91, 234, 0.30)',
+  },
+  logo: { fontSize: 32, fontWeight: '800', color: colors.text, letterSpacing: -0.6, lineHeight: 38 },
+  tagline: { marginTop: 6, fontSize: fontSize.body, color: colors.textMuted, lineHeight: 22, textAlign: 'center' },
+  panel: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 10px 30px rgba(18, 23, 42, 0.05)',
+  },
   accountHint: {
     marginTop: -spacing.sm,
     marginBottom: spacing.md,
@@ -111,14 +144,24 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     lineHeight: 18,
   },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl, gap: spacing.xs },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.lg },
+  dividerLine: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { fontSize: fontSize.caption, color: colors.textMuted },
+  guestRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 4,
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+  },
   guestHint: {
-    marginTop: spacing.xs,
-    textAlign: 'center',
+    flexShrink: 1,
     fontSize: fontSize.caption,
     color: colors.textMuted,
     lineHeight: 18,
   },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl, gap: spacing.xs },
   footerText: { color: colors.textMuted, fontSize: fontSize.body },
-  link: { color: colors.primary, fontSize: fontSize.body, fontWeight: '600' },
+  link: { color: colors.primary, fontSize: fontSize.body, fontWeight: '700' },
 });
