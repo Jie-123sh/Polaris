@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -60,8 +61,33 @@ authRouter.get(
   }),
 );
 
+const GUEST_EMAIL_SUFFIX = '@guest.polaris.local';
+
+// POST /api/auth/guest —— 游客模式：现建一个一次性账号发 token，退出时由客户端调注销接口清掉
+authRouter.post(
+  '/guest',
+  wrap(async (_req, res) => {
+    const suffix = String(randomBytes(2).readUInt16BE(0) % 10000).padStart(4, '0');
+    const user = await prisma.user.create({
+      data: {
+        email: `guest-${randomBytes(4).toString('hex')}${GUEST_EMAIL_SUFFIX}`,
+        // 游客不知道密码也登不回来，随机占位即可
+        passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
+        nickname: `游客${suffix}`,
+      },
+    });
+    res.status(201).json({ token: signToken(user.id), user: publicUser(user) });
+  }),
+);
+
 function publicUser(user: { id: string; email: string; nickname: string; createdAt: Date }) {
-  return { id: user.id, email: user.email, nickname: user.nickname, createdAt: user.createdAt };
+  return {
+    id: user.id,
+    email: user.email,
+    nickname: user.nickname,
+    createdAt: user.createdAt,
+    guest: user.email.endsWith(GUEST_EMAIL_SUFFIX),
+  };
 }
 
 const profileSchema = z.object({

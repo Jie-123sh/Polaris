@@ -7,6 +7,7 @@ interface AuthValue {
   ready: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, nickname: string) => Promise<void>;
+  signInAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -55,10 +56,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(result.user);
   }, []);
 
+  // 游客模式：后端现场建一个一次性账号，拿到的是正常 token，所有功能都能用
+  const signInAsGuest = useCallback(async () => {
+    const result = await api.post<AuthResponse>('/auth/guest');
+    await saveToken(result.token);
+    setUser(result.user);
+  }, []);
+
+  // 游客账号没有密码，退出后反正登不回来，顺手把账号和它的数据一起删掉
   const signOut = useCallback(async () => {
+    if (user?.guest) {
+      try {
+        await api.del('/auth/account');
+      } catch {
+        /* 已经注销过或网络失败都不拦退出 */
+      }
+    }
     await clearToken();
     setUser(null);
-  }, []);
+  }, [user]);
 
   // 改完昵称后拉一次最新的用户信息，页面上就不用各自记状态
   const refreshUser = useCallback(async () => {
@@ -67,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthValue>(
-    () => ({ user, ready, signIn, signUp, signOut, refreshUser }),
-    [user, ready, signIn, signUp, signOut, refreshUser],
+    () => ({ user, ready, signIn, signUp, signInAsGuest, signOut, refreshUser }),
+    [user, ready, signIn, signUp, signInAsGuest, signOut, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

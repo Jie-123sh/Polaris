@@ -143,36 +143,45 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
-        <Pressable style={styles.item} onPress={() => openPanel('password')}>
-          <Text style={styles.itemLabel}>修改密码</Text>
-          <Text style={styles.itemValue}>已设置 ›</Text>
-        </Pressable>
-
-        {panel === 'password' ? (
-          <View style={styles.panel}>
-            <Field
-              label="当前密码"
-              value={currentPassword}
-              onChangeText={setCurrentPassword}
-              secureTextEntry
-              placeholder="用于验证是你本人"
-            />
-            <Field
-              label="新密码"
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry
-              placeholder="至少 8 位"
-            />
-            <Field
-              label="再输一次新密码"
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry
-            />
-            <Button label="保存新密码" onPress={savePassword} loading={busy} />
+        {user?.guest ? (
+          <View style={styles.item}>
+            <Text style={styles.itemLabel}>账号类型</Text>
+            <Text style={styles.itemValue}>游客 · 无密码，退出即清空</Text>
           </View>
-        ) : null}
+        ) : (
+          <>
+            <Pressable style={styles.item} onPress={() => openPanel('password')}>
+              <Text style={styles.itemLabel}>修改密码</Text>
+              <Text style={styles.itemValue}>已设置 ›</Text>
+            </Pressable>
+
+            {panel === 'password' ? (
+              <View style={styles.panel}>
+                <Field
+                  label="当前密码"
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  secureTextEntry
+                  placeholder="用于验证是你本人"
+                />
+                <Field
+                  label="新密码"
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  secureTextEntry
+                  placeholder="至少 8 位"
+                />
+                <Field
+                  label="再输一次新密码"
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry
+                />
+                <Button label="保存新密码" onPress={savePassword} loading={busy} />
+              </View>
+            ) : null}
+          </>
+        )}
 
         <Pressable style={styles.item} onPress={() => router.push('/profile')}>
           <Text style={styles.itemLabel}>个人信息</Text>

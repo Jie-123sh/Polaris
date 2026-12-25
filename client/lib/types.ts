@@ -5,6 +5,7 @@ export interface User {
   email: string;
   nickname: string;
   createdAt: string;
+  guest: boolean;
 }
 
 export interface Card {

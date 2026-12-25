@@ -6,12 +6,13 @@ import { useAuth } from '../../lib/auth';
 import { colors, fontSize, spacing } from '../../theme';
 
 export default function LoginScreen() {
-  const { signIn } = useAuth();
+  const { signIn, signInAsGuest } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
 
   const submit = async () => {
     if (!email.trim() || password.length < 8) {
@@ -27,6 +28,19 @@ export default function LoginScreen() {
       setError(e instanceof Error ? e.message : '登录失败');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const skip = async () => {
+    setGuestBusy(true);
+    setError(null);
+    try {
+      await signInAsGuest();
+      router.replace('/');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '游客登录失败');
+    } finally {
+      setGuestBusy(false);
     }
   };
 
@@ -56,7 +70,23 @@ export default function LoginScreen() {
         secureTextEntry
       />
 
-      <Button label="登录" onPress={submit} loading={busy} style={{ marginTop: spacing.sm }} />
+      <Button
+        label="登录"
+        onPress={submit}
+        loading={busy}
+        disabled={guestBusy}
+        style={{ marginTop: spacing.sm }}
+      />
+
+      <Button
+        label="先逛逛，跳过登录"
+        variant="ghost"
+        onPress={skip}
+        loading={guestBusy}
+        disabled={busy}
+        style={{ marginTop: spacing.sm }}
+      />
+      <Text style={styles.guestHint}>游客模式无需注册，数据留在这台设备，退出登录即清空</Text>
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>还没有账号？</Text>
@@ -73,6 +103,13 @@ const styles = StyleSheet.create({
   logo: { fontSize: 34, fontWeight: '800', color: colors.primary, letterSpacing: -0.5 },
   tagline: { marginTop: spacing.sm, fontSize: fontSize.body, color: colors.textMuted, lineHeight: 22 },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl, gap: spacing.xs },
+  guestHint: {
+    marginTop: spacing.xs,
+    textAlign: 'center',
+    fontSize: fontSize.caption,
+    color: colors.textMuted,
+    lineHeight: 18,
+  },
   footerText: { color: colors.textMuted, fontSize: fontSize.body },
   link: { color: colors.primary, fontSize: fontSize.body, fontWeight: '600' },
 });
