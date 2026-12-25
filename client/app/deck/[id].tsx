@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Empty, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import type { Deck } from '../../lib/types';
@@ -13,6 +13,8 @@ export default function DeckDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [openCardId, setOpenCardId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -42,22 +44,21 @@ export default function DeckDetailScreen() {
     }
   };
 
-  const removeDeck = () => {
-    Alert.alert('删除卡组', '题目和作答记录会一起删掉，不能恢复。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await api.del(`/decks/${id}`);
-            router.back();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : '删除失败');
-          }
-        },
-      },
-    ]);
+  const removeDeck = async () => {
+    if (busy) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.del(`/decks/${id}`);
+      router.back();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '删除失败');
+      setBusy(false);
+    }
   };
 
   if (loading) {
@@ -107,23 +108,49 @@ export default function DeckDetailScreen() {
           <Pressable
             key={card.id}
             style={styles.card}
-            onPress={() => Alert.alert('答案', `${card.answer}\n\n${card.explanation}`)}
+            onPress={() => setOpenCardId((cur) => (cur === card.id ? null : card.id))}
           >
             <View style={styles.cardHead}>
               <Text style={styles.index}>{index + 1}</Text>
               <Text style={styles.type}>{card.type === 'mc' ? '选择题' : '填空题'}</Text>
+              <Text style={styles.answerToggle}>{openCardId === card.id ? '收起答案' : '查看答案'}</Text>
             </View>
             <Text style={styles.prompt}>{card.prompt}</Text>
             {card.options.length > 0 ? (
-              <Text style={styles.options} numberOfLines={2}>
-                {card.options.join(' / ')}
-              </Text>
+              <Text style={styles.options}>{card.options.join(' / ')}</Text>
+            ) : null}
+            {openCardId === card.id ? (
+              <View style={styles.answerBox}>
+                <Text style={styles.answerText}>答案：{card.answer}</Text>
+                {card.explanation ? <Text style={styles.answerExplain}>{card.explanation}</Text> : null}
+              </View>
             ) : null}
           </Pressable>
         ))
       )}
 
-      <Button label="删除这个卡组" variant="danger" onPress={removeDeck} style={{ marginTop: spacing.lg }} />
+      {confirmDelete ? (
+        <View style={{ marginTop: spacing.lg }}>
+          <Text style={styles.deleteHint}>题目和作答记录会一起删掉，不能恢复。确认删除？</Text>
+          <View style={styles.deleteRow}>
+            <Button
+              label={busy ? '正在删除…' : '确认删除'}
+              variant="danger"
+              onPress={removeDeck}
+              loading={busy}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label="取消"
+              variant="ghost"
+              onPress={() => setConfirmDelete(false)}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      ) : (
+        <Button label="删除这个卡组" variant="danger" onPress={removeDeck} style={{ marginTop: spacing.lg }} />
+      )}
     </Screen>
   );
 }
@@ -153,4 +180,15 @@ const styles = StyleSheet.create({
   },
   prompt: { fontSize: fontSize.body, color: colors.text, lineHeight: 22 },
   options: { marginTop: spacing.sm, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
+  answerToggle: { marginLeft: 'auto', fontSize: fontSize.caption, color: colors.primary },
+  answerBox: {
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.sm,
+  },
+  answerText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600', lineHeight: 20 },
+  answerExplain: { marginTop: 4, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
+  deleteHint: { fontSize: fontSize.caption, color: colors.danger, marginBottom: spacing.sm },
+  deleteRow: { flexDirection: 'row', gap: spacing.sm },
 });
