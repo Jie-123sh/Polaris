@@ -2,7 +2,7 @@
 
 > C1 初稿 ｜ 2026-12-18 ｜ 目标长度：4–5 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section describes how Polaris is put together: the three-tier architecture and how a request travels through it (3.1), the screen inventory and navigation (3.2), the visual system and the layout decisions behind it (3.3), and the database schema with the relations, indexes and cascade rules that follow from it (3.4). Every statement below was checked against the source tree at the date above: `server/src/index.ts`, `server/prisma/schema.prisma`, `client/app/` (21 screens and 2 layouts), `client/components/ui.tsx` and `client/theme.ts`.
+This section describes how Polaris is put together: the three-tier architecture and how a request travels through it (3.1), the screen inventory and navigation (3.2), the visual system and the layout decisions behind it (3.3), and the database schema with the relations, indexes and cascade rules that follow from it (3.4). Every statement below was checked against the source tree on 26 December 2026: `server/src/index.ts`, `server/prisma/schema.prisma`, `client/app/` (22 screens and 2 layouts), `client/components/ui.tsx` and `client/theme.ts`.
 
 ## 3.1 Overall system architecture
 
@@ -14,7 +14,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 ┌─────────────────────────────────────────────┐
 │  Expo App (React Native 0.81, Expo SDK 54)  │
 │  expo-router · TypeScript strict            │
-│  client/app/   21 screens + 2 layouts       │
+│  client/app/   22 screens + 2 layouts       │
 │  client/lib/   api.ts · auth.tsx · doc.ts   │
 │  client/theme.ts + components/ui.tsx        │
 └──────────────────────┬──────────────────────┘
@@ -24,19 +24,22 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 │  Express 4 API (TypeScript strict)           │
 │  server/src/index.ts                         │
 │  middleware/  requireAuth · ApiError         │
-│  routes/      13 files, 39 endpoints         │
+│  routes/      14 files, 43 endpoints         │
 │  lib/         srs.ts (SM-2, pure)            │
 │  services/    ai/ (provider, outline,        │
 │               vision, search, fallback)      │
 │               doc/ (PDF/DOCX/PPTX extraction)│
+│               learner/ (kc, bkt, planner,    │
+│               engine — deterministic except  │
+│               the optional KC extraction)    │
 └───────┬──────────────────────────┬───────────┘
         │ Prisma Client            │ fetch, only when the user
         │ (single process)         │ triggers generate/solve/search
 ┌───────▼──────────────┐   ┌───────▼─────────────────────┐
-│ SQLite, 9 tables     │   │ OpenAI-compatible endpoint  │
+│ SQLite, 13 tables    │   │ OpenAI-compatible endpoint  │
 │ server/prisma/       │   │ (DeepSeek by default)       │
 │ schema.prisma        │   │ when unconfigured:          │
-│ 4 migrations         │   │ rule-based fallback         │
+│ 7 migrations         │   │ rule-based fallback         │
 └──────────────────────┘   └─────────────────────────────┘
 ```
 
@@ -44,7 +47,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 
 1. `cors()` and `express.json({ limit: '1mb' })` run first, so every route receives parsed JSON and a size-capped body.
 2. `GET /api/health` is registered before any router and needs no token; it reports `{ ok, aiEnabled, time }`, where `aiEnabled` is true only when both `AI_API_KEY` and `AI_BASE_URL` are set (`server/src/env.ts`).
-3. Thirteen routers are mounted under `/api/auth`, `/api/decks`, `/api/outline`, `/api/cards`, `/api/attempts`, `/api/review`, `/api/solve`, `/api/wrong-items`, `/api/community`, `/api/search`, `/api/documents`, `/api/library` and `/api/stats`.
+3. Fourteen routers are mounted under `/api/auth`, `/api/decks`, `/api/outline`, `/api/cards`, `/api/attempts`, `/api/review`, `/api/solve`, `/api/wrong-items`, `/api/community`, `/api/search`, `/api/documents`, `/api/library`, `/api/plan` and `/api/stats`.
 4. Every router except `auth` and `health` applies `requireAuth`, which parses `Authorization: Bearer <token>`, verifies the JWT (HS256, 7-day expiry, `sub` = user id) and rejects a missing or invalid token with 401 `UNAUTHORIZED` / `INVALID_TOKEN`. Handlers read the caller through `currentUserId(req)`; no handler reads a user id from the request body or query.
 5. Routers declare zod schemas for bodies and queries. A `ZodError` is mapped by the central `errorHandler` to 400 `VALIDATION_ERROR` with the first message and a `details` list. Known domain failures are raised as `ApiError(status, code, message)`; `MulterError` maps to 413 `FILE_TOO_LARGE` or 400 `UPLOAD_REJECTED`; anything else is logged and returned as a generic 500 `INTERNAL_ERROR` with no stack trace.
 6. `notFound` answers unknown paths with 404 `NOT_FOUND` in the same `{ error: { code, message } }` shape, so the client has one error shape to render.
@@ -61,6 +64,7 @@ Async handlers are wrapped by `wrap()` in `middleware/error.ts` because Express 
 | API routes | `server/src/routes/` | Validation, ownership checks, transactions, response shape | Rendering |
 | Scheduling | `server/src/lib/srs.ts` | Quality-to-interval update as a pure function | Persistence |
 | Direction | `server/src/routes/library.ts` (`planFor`, `toEntry`) | Deterministic priority, reason text, mastery arithmetic | Calling the model |
+| Learner model | `server/src/services/learner/` (`kc.ts`, `bkt.ts`, `planner.ts`, `engine.ts`) | Knowledge-component extraction and tagging, BKT mastery/error-type updates, plan scheduling and serialisation | Deciding the user's content; grading answers |
 | AI services | `server/src/services/ai/` | Provider call, JSON validation, prompt assembly, fallback | Deciding whether the user needs revision |
 | Document extraction | `server/src/services/doc/read.ts` | Local text extraction from PDF, DOCX and PPTX | Persisting uploads |
 | Data | `server/prisma/schema.prisma` | Tables, relations, indexes, cascades | — |
@@ -70,10 +74,11 @@ Three architectural decisions follow from the product goal and are worth stating
 - **The direction is computed, not generated.** The seven priority rules live in `planFor()` as ordinary branches over the caller's own rows (`dueCards`, `wrongCount`, latest-three-round accuracy, last practice time). No model call is made on the home screen. This keeps the answer reproducible, testable and free of latency, and lets the report argue each rule in Table 2.1.
 - **An outline owns at most one deck.** `Document.deckId` is nullable and unique in practice because `POST /api/documents/:id/practice` reuses the bound deck whenever it already holds cards. Practice history therefore aggregates per outline rather than scattering across decks regenerated on each tap.
 - **The AI provider is a replaceable dependency behind a boundary.** `services/ai/provider.ts` speaks the OpenAI-compatible chat-completions protocol; `outline.ts`, `vision.ts` and `search.ts` assemble prompts, validate the JSON with zod and fall back to `fallback.ts` (rule-based sentence splitting) or `provider: "fallback"` search hits when no key is configured or a call fails. The rule that no route may crash because the model is unavailable is enforced by the automated suites running without a key (NFR-04).
+- **Mastery is inferred, not asserted by the model.** The model may name knowledge components and tag questions, but the probability that a student knows a component is updated by ordinary Bayesian Knowledge Tracing arithmetic in `bkt.ts`, and the plan is produced by a deterministic scheduler in `planner.ts`. Both are pure functions with unit tests; the model never decides whether a component is mastered or when it should be reviewed.
 
 ## 3.2 App structure
 
-The client uses Expo Router, so the file tree under `client/app/` is the navigation graph. There are 21 screen files and 2 layout files (`_layout.tsx`), plus one shared component module (`components/ui.tsx`) and a theme module (`theme.ts`).
+The client uses Expo Router, so the file tree under `client/app/` is the navigation graph. There are 22 screen files and 2 layout files (`_layout.tsx`), plus shared component modules (`components/ui.tsx`, `components/MarkdownBlocks.tsx`, `components/FolderIcon.tsx`) and a theme module (`theme.ts`).
 
 ### Figure 3.2 — Navigation map (draft for redraw)
 
@@ -90,6 +95,7 @@ Root Stack (app/_layout.tsx)
 │   └── community  Question list
 └── pushed screens (header shown, back button)
     ├── library/new          new outline (paste, pick file, take photo)
+    ├── library/folder       subject folder: its outlines and import button
     ├── documents/index      saved outlines and search results
     ├── documents/[id]       document detail (practise, move subject, export, delete)
     ├── deck/new             new deck from pasted notes
@@ -112,10 +118,10 @@ Session gating is handled in `client/app/_layout.tsx`. `AuthProvider` (`client/l
 
 | # | Screen | Route | Group | Primary purpose | Main API calls |
 |---|---|---|---|---|---|
-| 1 | Sign in | `(auth)/login` | Auth | E-mail and password sign-in, or a guest option that skips registration; redirects to home | `POST /auth/login`, `POST /auth/guest` |
-| 2 | Register | `(auth)/register` | Auth | Create an account (e-mail, password, nickname) | `POST /auth/register` |
-| 3 | Home | `(tabs)/index` | Tab | Today's direction; search entry; three quick actions; deck list | `GET /library/focus`, `GET /library` |
-| 4 | My library | `(tabs)/outline` | Tab | Outlines grouped by subject with due count, accuracy and mastery bar | `GET /library` |
+| 1 | Sign in | `(auth)/login` | Auth | 8-digit account (or legacy e-mail) and password sign-in, or a guest option that skips registration; redirects to home | `POST /auth/login`, `POST /auth/guest` |
+| 2 | Register | `(auth)/register` | Auth | Create an account (e-mail, password); the success screen shows the allocated 8-digit account and hands over to sign-in | `POST /auth/register` |
+| 3 | Home | `(tabs)/index` | Tab | Today's direction, today's personalised plan, learner profile, search entry, three quick actions and deck list | `GET /library/focus`, `GET /plan`, `GET /stats`, `GET /decks` |
+| 4 | My library | `(tabs)/outline` | Tab | Subject folders; each folder opens its outlines with due count, accuracy and mastery bar | `GET /library` |
 | 5 | Wrong answers | `(tabs)/wrong` | Tab | Unresolved wrong answers with count, mark resolved, filter by deck | `GET /wrong-items`, `POST /wrong-items/:id/resolve` |
 | 6 | Community | `(tabs)/community` | Tab | Question list with filters all / unsolved / mine and keyword search | `GET /community/questions` |
 | 7 | New outline | `library/new` | Library | Paste material, import a file or photo, optionally structure into an outline | `POST /outline`, `POST /documents`, `POST /outline/extract` |
@@ -132,7 +138,8 @@ Session gating is handled in `client/app/_layout.tsx`. `AuthProvider` (`client/l
 | 18 | Profile | `profile` | Account | Nickname, e-mail, totals, seven-day activity | `GET /stats`, `GET /auth/me` |
 | 19 | Settings | `settings` | Account | Change nickname or password, clear wrong answers, delete account, sign out | `PATCH /auth/profile`, `POST /auth/password`, `POST /wrong-items/resolve-all`, `DELETE /auth/account` |
 | 20 | New question | `community/new` | Community | Post a question (title and body) | `POST /community/questions` |
-| 21 | Question detail | `community/[id]` | Community | Read answers, post an answer, accept an answer (asker only), delete own question | `GET/POST /community/questions/:id...` |
+| 21 | Question detail | `community/[id]` | Community | Read answers, post an answer, accept an answer (asker only), delete own question; shared questions hide the reference answer behind a collapsed control | `GET/POST /community/questions/:id...` |
+| 22 | Subject folder | `library/folder` | Library | One subject's outlines and an import button scoped to that subject | `GET /library` |
 
 ## 3.3 UI/UX design
 
@@ -156,10 +163,10 @@ All colours, spacing, radii and font sizes are declared once in `client/theme.ts
 
 ### Layout decisions
 
-- **The first screen is the direction, not the question bank.** The home tab renders, in order: `PageHeader`; a "今日复习方向" block with up to four entries, each showing the outline title, the reason and the weak points (or a first-run prompt when the library is empty); a search bar linking to `/search`; three quick cards (新建提纲, 开始练习, 拍照解题); and the deck list. A student who opens the app to revise sees where to go before seeing any questions.
+- **The first screen is the direction, not the question bank.** The home tab renders, in order: `PageHeader` with the day's headline; a "今日复习方向" block showing the top three outlines, each with the reason and the weak points (or a first-run prompt when the library is empty); the "今日专属计划" card with the day's tasks, type chips, reasons and estimated minutes; the "学习状态画像" card with overall mastery and the four mastery levels; a compact statistics row; a search bar linking to `/search`; three quick cards (新建提纲, 开始练习, 拍照解题); and the deck list. A student who opens the app to revise sees where to go before seeing any questions.
 - **Four tabs, two header actions.** The bottom tabs are Home, My library, Wrong answers and Community. Profile is the avatar at the top left of every tab header and Settings is the only action at the top right; everything else (photo solve, per-deck practice, search) is reached from the home quick cards or a list, keeping the tab bar to the four destinations a student uses daily.
-- **One outline, one place for its history.** The library tab groups outlines under subject headings, each showing document count and due count; each row shows accuracy and a mastery bar only when at least one round exists, so an untested outline shows no misleading zero.
-- **Empty states are instructions, not blanks.** Every list screen has an explicit empty state that says what to do next (`docs/empty-state-walkthrough.md` records the walkthrough of all 21 screens): an empty library tells the user to create an outline; an empty review queue says no cards are due and that spaced repetition will bring them back; an empty result page explains it may have been opened directly.
+- **One outline, one place for its history.** The library tab shows one folder per subject, each with document count and due count; opening a folder shows its outlines with accuracy and a mastery bar only when at least one round exists, so an untested outline shows no misleading zero.
+- **Empty states are instructions, not blanks.** Every list screen has an explicit empty state that says what to do next (`docs/empty-state-walkthrough.md` records a walkthrough of the 21 screens that existed on 12 December; the subject-folder screen added later reuses the same `Empty` component): an empty library tells the user to create an outline; an empty review queue says no cards are due and that spaced repetition will bring them back; an empty result page explains it may have been opened directly; a library with no components yet says the plan will be built after the first outline.
 - **Honest numbers.** Mastery subtracts the due-card penalty (`min(4 × dueCards, 24)`) on the server, and the client renders exactly the number returned; accuracy is shown only after the first round. No placeholder percentages are shown for untested material.
 - **Light theme, portrait orientation.** `app.json` fixes `userInterfaceStyle: "light"` and `orientation: "portrait"`; dark mode is listed as out of scope in Section 2.4.
 
@@ -167,16 +174,24 @@ All colours, spacing, radii and font sizes are declared once in `client/theme.ts
 
 ```
 ┌──────────────────────────────────────┐
-│ (SJ)  早安，…                设置    │  PageHeader: avatar → profile, settings
-│ 今日复习方向                          │
-│ ┌──────────────────────────────────┐ │
-│ │ React 基础 · 先练，2 处错题没消化 │ │  priority, reason
-│ │ 第 2 节 Hooks · 依赖数组           │ │  section names from ##/###
-│ │ [开始练习]                         │ │  action: read / practice
+│ (头像) Hi，揭仕涵             设置    │  PageHeader: avatar → profile, settings
+│ 把《React Hooks…》的错题清掉          │  direction headline
+│ ┌─ 今日复习方向 ───────────────────┐ │
+│ │ 1 React Hooks… 还有 2 处错题…     │ │  reason + weak points
+│ │ 2 MySQL 索引… 5 张卡到期           │ │
+│ │ [跨卡组清掉 11 张到期卡 →]         │ │  → /review
 │ └──────────────────────────────────┘ │
-│ (up to four entries, highest first)  │
+│ ┌─ 今日专属计划        40 分钟 ─────┐ │  GET /plan
+│ │ [摸底测试] useEffect 的依赖数组 10分│ │  → /quiz/[deckId]?kpId=
+│ │ [摸底测试] 索引结构             10分│ │
+│ │ ...  (今天的前 4 项，可跳过)       │ │
+│ └──────────────────────────────────┘ │
+│ ┌─ 学习状态画像        整体掌握度 42%┐ │  focus.profile
+│ │ 已掌握 · 巩固中 · 薄弱 · 未摸底    │ │
+│ └──────────────────────────────────┘ │
+│ 2 篇提纲    11 道题    67% 正确率     │  stats row
 │ ┌──────────────────────────────────┐ │
-│ │ ⌕ 搜我的材料，AI 给答案            │ │  → /search
+│ │ ⌕ 搜我的材料，或直接问 AI 问题  →  │ │  → /search
 │ └──────────────────────────────────┘ │
 │ ┌────────┐ ┌────────┐ ┌────────┐    │
 │ │ 新建提纲│ │ 开始练习│ │ 拍照解题│    │  quick cards
@@ -190,11 +205,20 @@ All colours, spacing, radii and font sizes are declared once in `client/theme.ts
 └───────┴────────┴────────┴────────────┘
 ```
 
-Screenshots for this figure and for the library, practice and community screens have not yet been re-captured against the final data; the existing set in `docs/logs/shots/2026-12-11/` predates the current copy and question content. The placeholders are tracked as a pending manual item in the team plan, and the screen descriptions above come from the current source rather than from the old images.
+The four current screens were captured on 26 December 2026 against the demonstration account and are included below (the older set in `docs/logs/shots/2026-12-11/` predates the current copy and question content).
+
+<div class="shot-grid">
+  <img src="../screenshots/01-home.png" alt="Polaris home screen">
+  <img src="../screenshots/02-library.png" alt="Polaris library">
+  <img src="../screenshots/03-quiz.png" alt="Polaris practice round">
+  <img src="../screenshots/04-community.png" alt="Polaris community">
+</div>
+
+*Figure 3.5 — Current Polaris screens, 26 December 2026: home (direction, plan and profile), library folders, a practice round and the community list.*
 
 ## 3.4 Database design
 
-The schema has nine tables, defined in `server/prisma/schema.prisma` and applied through four Prisma migrations on 11 December 2026 (`init`, `community`, `documents`, `document_subject`). SQLite is the provider; every table uses a `cuid()` string primary key and `DateTime` columns defaulting to `now()` where noted.
+The schema has thirteen tables, defined in `server/prisma/schema.prisma` and applied through seven Prisma migrations: the four original ones on 11 December 2026 (`init`, `community`, `documents`, `document_subject`) and three added on 25 December for the learner-model extension (`learner_model`, `user_account`, `kp_skipped_count`). SQLite is the provider; every table uses a `cuid()` string primary key and `DateTime` columns defaulting to `now()` where noted. Tables 3.3–3.9 document the original nine tables; Tables 3.10–3.13 add the four learner-model tables.
 
 ### Figure 3.4 — Entity–relationship diagram
 
@@ -213,14 +237,21 @@ erDiagram
     Card ||--o{ Answer : answered_as
     Card ||--o{ WrongItem : tracked_by
     Question ||--o{ QuestionAnswer : receives
+    Document ||--o{ KnowledgePoint : decomposes
+    KnowledgePoint ||--o{ KpMastery : tracked_by
+    StudyPlan ||--o{ PlanItem : contains
+    KnowledgePoint ||--o{ PlanItem : scheduled_as
 ```
+
+`StudyPlan.userId` and `KpMastery.userId` are scalar owner columns without a declared foreign key to `users`; `KpMastery` is removed when its knowledge component is deleted, while `StudyPlan` rows are deleted explicitly when the account is removed (Section 3.4, relations).
 
 ### Table 3.3 — `users`
 
 | Field | Type | Constraints / default | Purpose |
 |---|---|---|---|
 | `id` | String | PK, cuid | Owner id used as JWT `sub` |
-| `email` | String | unique | Sign-in identifier; normalised before storage |
+| `account` | String? | unique | Allocated 8-digit numeric account; nullable only for legacy rows, filled lazily on first sign-in or `/auth/me` |
+| `email` | String | unique | Registration and recovery identifier; normalised before storage |
 | `passwordHash` | String | — | bcrypt hash (cost 10); never returned by any endpoint |
 | `nickname` | String | — | Display name; defaults from the e-mail local part at registration |
 | `createdAt` | DateTime | now() | Registration time |
@@ -251,6 +282,7 @@ erDiagram
 | `repetitions` | Int | default 0 | Consecutive correct answers |
 | `dueAt` | DateTime | default now(), indexed | Next due time; drives the queue and the direction engine |
 | `lastReviewedAt` | DateTime? | — | Last attempt time (null before the first round) |
+| `kpIds` | String | default `"[]"` | JSON array of knowledge-component ids; filled lazily by the learner service |
 | `createdAt` | DateTime | now() | — |
 
 ### Table 3.6 — `attempts` and `answers`
@@ -265,6 +297,7 @@ erDiagram
 | `answers` | `attemptId`, `cardId` | String | FKs, cascade delete, both indexed | Round and card |
 | `answers` | `given` | String | — | What the student submitted |
 | `answers` | `isCorrect` | Boolean | — | Result after normalisation |
+| `answers` | `errorType` | String? | nullable | `concept_gap`, `memory_decay` or `careless`; null for a correct answer |
 | `answers` | `createdAt` | DateTime | now() | — |
 
 ### Table 3.7 — `wrongItems` (wrong-answer list)
@@ -308,20 +341,79 @@ Composite index `(userId, subject)` supports the library grouping query per user
 | `questionAnswers` | `accepted` | Boolean | default false | Exactly one answer can be accepted; enforced in the route transaction |
 | `questionAnswers` | `createdAt` | DateTime | now() | — |
 
+### Table 3.10 — `knowledgePoints` (learner-model extension)
+
+| Field | Type | Constraints / default | Purpose |
+|---|---|---|---|
+| `id` | String | PK | — |
+| `documentId` | String | FK → `documents.id`, cascade delete, indexed | Outline it was extracted from |
+| `userId` | String | indexed; no separate FK | Redundant owner for profile and plan queries |
+| `name` | String | unique together with `documentId` | Knowledge-component name |
+| `sectionHeading` | String | default `""` | Outline section it belongs to |
+| `summary` | String | default `""` | Short description used in plan text |
+| `keywords` | String | JSON array string, default `"[]"` | Terms used to tag questions in the fallback extractor |
+| `prerequisites` | String | JSON array string, default `"[]"` | Knowledge-component ids that should be studied first |
+| `orderIndex` | Int | default 0 | Teaching order inside the outline |
+| `createdAt` | DateTime | now() | — |
+
+### Table 3.11 — `kpMastery` (per-user BKT state)
+
+| Field | Type | Constraints / default | Purpose |
+|---|---|---|---|
+| `id` | String | PK | — |
+| `userId` | String | indexed; unique together with `knowledgePointId` | Learner |
+| `knowledgePointId` | String | FK → `knowledgePoints.id`, cascade delete, indexed | Component |
+| `pMastery` | Float | default 0.25 | BKT probability that the learner knows the component |
+| `attempts`, `correct`, `consecutiveCorrect` | Int | default 0 | Evidence counters used by the BKT update and mastery threshold |
+| `lastErrorType` | String? | nullable | Most recent error type: `concept_gap`, `memory_decay` or `careless` |
+| `lastPracticedAt`, `nextReviewAt` | DateTime? | nullable | Last practice and the component-level review time |
+| `skippedCount` | Int | default 0 | Skipped questions awaiting a priority retest; consumed when the plan is regenerated |
+| `createdAt`, `updatedAt` | DateTime | now() / updated | — |
+
+### Table 3.12 — `studyPlans`
+
+| Field | Type | Constraints / default | Purpose |
+|---|---|---|---|
+| `id` | String | PK | — |
+| `userId` | String | indexed; no declared FK | Owner (deleted explicitly with the account) |
+| `dailyMinutes` | Int | 15–180 at the route | Daily time budget |
+| `horizonDays` | Int | default 7; 1–14 at the route | Plan length |
+| `targetDate` | DateTime? | nullable | Optional exam date supplied when the plan was generated |
+| `createdAt` | DateTime | now() | Latest plan is chosen by this column |
+
+### Table 3.13 — `planItems`
+
+| Field | Type | Constraints / default | Purpose |
+|---|---|---|---|
+| `id` | String | PK | — |
+| `planId` | String | FK → `studyPlans.id`, cascade delete, indexed | Parent plan |
+| `knowledgePointId` | String | FK → `knowledgePoints.id`, cascade delete | Component to practise |
+| `dayIndex` | Int | 0 = today; indexed with `planId` | Scheduled day |
+| `type` | String | `diagnose`, `relearn`, `practice` or `review` | Task kind |
+| `title`, `reason` | String | — | Show text and the deterministic explanation |
+| `estMinutes` | Int | — | Budget contribution |
+| `targetMastery` | Float | default 0.95 | Mastery threshold the task aims at |
+| `sortOrder` | Int | default 0 | Order within a day |
+| `completed` | Boolean | default false | Reserved for future progress tracking |
+
 ### Relations, cascades and indexes
 
-- **Ownership cascades from `User`.** Deleting an account (`DELETE /api/auth/account`) removes decks, attempts, wrong answers, questions, answers and documents. Because `Answer` cascades from both `Attempt` and `Card`, deleting a deck or a card also removes its answer rows; `WrongItem` follows the card.
+- **Ownership cascades from `User`.** Deleting an account (`DELETE /api/auth/account`) removes decks, attempts, wrong answers, questions, answers and documents. Because `Answer` cascades from both `Attempt` and `Card`, deleting a deck or a card also removes its answer rows; `WrongItem` follows the card. Documents cascade to their `KnowledgePoint` rows, which cascade to `KpMastery` and `PlanItem`.
+- **The plan table is cleaned explicitly.** `StudyPlan` stores `userId` without a foreign key, so deleting a user does not cascade to it. `DELETE /api/auth/account` and `scripts/seed-demo.ts` both delete that user's plans before deleting the user; `tests/boundary.test.ts` asserts that no plan remains after account deletion. Without this step a later `GET /api/plan` would return an old empty plan after the demo account was recreated.
 - **The outline-to-deck link survives deck deletion.** `Document.deckId` uses `onDelete: SetNull`, so deleting a deck leaves the outline in the library, ready to grow a new deck.
 - **Cross-user access is prevented in queries, not in UI.** Every table reachable by a user carries `userId` or hangs from a row that does; each route filters by `currentUserId(req)` and returns 404 when a row is absent, so the API does not reveal whether another user's resource exists (NFR-01).
-- **Indexes follow the read paths.** `Card(dueAt)` supports the review queue; `Card(deckId)` and `Answer(attemptId)` support deck and result reads; `WrongItem(userId, cardId)` unique serves both the list and the upsert; `Document(userId, subject)` serves the grouped library; `Question(createdAt)` orders the community feed.
-- **SQLite string columns instead of enums.** `Card.type`, `Document.kind` and `QuestionAnswer.accepted` are strings or booleans rather than database enums because Prisma's SQLite connector does not support enums; allowed values are enforced by zod at every write boundary.
+- **Indexes follow the read paths.** `Card(dueAt)` supports the review queue; `Card(deckId)` and `Answer(attemptId)` support deck and result reads; `WrongItem(userId, cardId)` unique serves both the list and the upsert; `Document(userId, subject)` serves the grouped library; `Question(createdAt)` orders the community feed; `KnowledgePoint(documentId, name)` is unique and indexed; `KpMastery(userId, knowledgePointId)` is unique and indexed; `PlanItem(planId, dayIndex)` orders each day; `StudyPlan(userId, createdAt)` selects the latest plan.
+- **SQLite string columns instead of enums.** `Card.type`, `Document.kind`, `QuestionAnswer.accepted`, `KpMastery.lastErrorType`, `PlanItem.type` and `PlanItem.dayIndex` are strings or booleans rather than database enums because Prisma's SQLite connector does not support enums; allowed values are enforced by zod at every write boundary.
 
-### Table 3.10 — Design decisions and alternatives
+### Table 3.14 — Design decisions and alternatives
 
 | Decision | Alternative considered | Reason chosen |
 |---|---|---|
 | One outline bound to at most one deck (`Document.deckId`) | Deck per generation, linked by title | Practice history aggregates per outline; regeneration does not fragment accuracy |
 | Direction computed in `planFor()` on the server | Ask the language model which outline to study | Reproducible, testable without a key, zero added latency, explainable rules (Table 2.1) |
+| BKT mastery and the plan computed by deterministic code | Ask the model to judge mastery or schedule revision | Probabilities are monotone, bounded and unit-tested; the model is used only for semantic extraction |
+| Four learner-model tables added by one migration | Reuse `documents` text for mastery | Queryable per-component state, indexes for profile/plan reads and cascade rules that follow the original schema |
+| Explicit cleanup of `StudyPlan` rows on account deletion | Add a `User` foreign key and a migration | Preserves the existing user/plan decoupling while one boundary test locks the deletion behaviour |
 | SM-2 as a pure function in `lib/srs.ts` | Inline scheduling inside `POST /attempts` | Ten unit tests cover all branches without a database |
 | Submission in one transaction (`POST /attempts`) | Separate calls for attempt, cards and wrong items | A round cannot half-succeed; the result screen and the next home screen agree |
 | Token in SecureStore with web `localStorage` fallback | Cookie session | The API stays stateless across Expo Web and native; no CSRF surface on native |
@@ -332,9 +424,9 @@ Composite index `(userId, subject)` supports the library grouping query per user
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-18）：`server/prisma/schema.prisma` 9 个 model、4 个迁移目录；`server/src/index.ts` 13 个 router 挂载 + 不鉴权的 `/api/health`；`server/src/middleware/auth.ts`、`error.ts`；`server/src/env.ts`；`client/app/` 21 个页面 + 2 个 `_layout.tsx`；`client/theme.ts`；`client/components/ui.tsx`；`client/lib/api.ts`、`auth.tsx`；`client/app.json`。
+- 核对基线（2026-12-18，2026-12-26 按最新代码更新）：`server/prisma/schema.prisma` 13 个 model、7 个迁移目录；`server/src/index.ts` 14 个 router 挂载 + 不鉴权的 `/api/health`；`client/app/` 22 个页面 + 2 个 `_layout.tsx`；`client/theme.ts`；`client/components/ui.tsx`；`client/components/MarkdownBlocks.tsx`；`client/lib/api.ts`、`auth.tsx`；`client/app.json`。
 - 图 3.1、3.2、3.3 目前是可直接读的文本草图（代码块），排版 PDF 前用 draw.io / Excalidraw 重画并统一编号；图 3.4 是 Mermaid `erDiagram`，可先用 mermaid-cli 导出 PNG，再由 schema 核对字段。
-- 图 3.3 旁的界面截图尚未重截：`docs/logs/shots/2026-12-11/` 是旧版文案与旧题目，不能直接进报告。重截后按编号插入 1.3 后、3.3、3.4 三处，并在图题注明「Polaris app, 2026-12」。
+- 界面截图已于 2026-12-26 用演示账号重截并作为 Figure 3.5 插入 3.3（`docs/screenshots/01-home.png` … `04-community.png`，1280×900）；旧版 `docs/logs/shots/2026-12-11/` 不再使用。
 - 文中不写任何未测数字：性能、可用性、Android 真机表现均留给第 6 节；3.3 只说设计取舍与现有代码行为。
 - 术语沿用 01/02：outline、deck、practice round（不写 attempt，除非指表名/字段）、direction engine、mastery、wrong answer、due、section；`documents` 是表名，正文用 outline 或 document 均指同一对象，本稿统一用 outline 指产品对象、`documents` 只出现在表名处。
 - 已顺手把 `docs/team-plan.md` §2.1 的「36 个 REST 接口」改为 37、§15 的「11 次渐进提交」改为 36 次（含本批 2 笔未推提交）；仓库外的 `05_Final_Project/Design_Plan.md` §4 仍写「三十六个接口 / AI 3」，不在 git 仓库内，定稿前人工同步一次。

@@ -24,13 +24,13 @@ This section describes how Polaris is built: the toolchain pinned in the two `pa
 | expo-router | `~6.0.0` | `client/package.json` | File-based navigation under `client/app/` |
 | expo-secure-store, expo-document-picker, expo-image-picker | `~15.0.0`, `~14.0.8`, `~17.0.11` | `client/package.json` | Token storage on native, file and camera/gallery pickers |
 
-Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 25 December that baseline was green: both type checks exited 0 and Vitest reported 6 files and 79 passing tests (10 for scheduling, 9 for document extraction, 8 for the direction engine, 2 for outline input chunking, 6 for multi-format export rendering, 44 boundary, flow, guest and permission cases, including one that asserts the tests run with AI disabled).
+Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 26 December that baseline was green: both type checks exited 0 and Vitest reported 7 files and 119 passing tests (10 for scheduling, 9 for document extraction, 8 for the direction engine, 4 for outline input chunking, 9 for multi-format export rendering, 12 for the BKT learner model and planner, and 67 boundary, flow, guest, account, learner-plan, skip/share and permission cases, including one that asserts the tests run with AI disabled).
 
 ## 4.2 Key technologies and why
 
 - **TypeScript end to end.** The same zod schema library validates bodies on the server and model output inside the AI services; the client imports a hand-written `client/lib/types.ts` that mirrors the JSON responses. Types stop at the network boundary in both directions, so an API change surfaces as a compile error in either package.
-- **Express 4 with a single central error handler.** Express is small enough to read in one sitting and has no opinion about folder structure, which suits a course project with thirteen route files. The cost is that async rejections are not forwarded automatically, so every handler is wrapped by `wrap()` in `server/src/middleware/error.ts`, and every failure shape is produced by one function (`errorHandler`) in the form `{ error: { code, message, details? } }`.
-- **Prisma 6 with SQLite.** A single file database keeps setup and demos trivial and lets integration tests run against a real database without a server process. Prisma supplies typed relations, cascading deletes and generated migrations (four already committed). SQLite lacks native enums, so three columns that would be enums elsewhere (`Card.type`, `Document.kind`, and the string form of card options) are strings checked by zod at write time; the trade-off is documented in Section 3.4.
+- **Express 4 with a single central error handler.** Express is small enough to read in one sitting and has no opinion about folder structure, which suits a course project with fourteen route files. The cost is that async rejections are not forwarded automatically, so every handler is wrapped by `wrap()` in `server/src/middleware/error.ts`, and every failure shape is produced by one function (`errorHandler`) in the form `{ error: { code, message, details? } }`.
+- **Prisma 6 with SQLite.** A single file database keeps setup and demos trivial and lets integration tests run against a real database without a server process. Prisma supplies typed relations, cascading deletes and generated migrations (seven already committed). SQLite lacks native enums, so columns that would be enums elsewhere (`Card.type`, `Document.kind`, `KpMastery.lastErrorType`, `PlanItem.type`) are strings checked by zod at write time; the trade-off is documented in Section 3.4.
 - **Stateless JWT instead of server sessions.** The API runs on one process but is called from Expo Web and native builds; a signed token (`sub` = user id, HS256, 7-day expiry) works identically in both, and every handler derives the user from `currentUserId(req)` rather than from request data. Passwords are hashed with bcryptjs at cost 10.
 - **A plain `fetch` AI provider, not a vendor SDK.** `server/src/services/ai/provider.ts` posts to `${AI_BASE_URL}/chat/completions` with `response_format: { type: 'json_object' }` and a 30-second `AbortController`. DeepSeek is the configured default (`AI_MODEL=deepseek-chat`); a separate `AI_VISION_MODEL` is used for images. Swapping provider means changing two environment variables, and a missing key does not break any flow because each AI service has a deterministic fallback.
 - **Local document parsing before any model call.** PDF, DOCX and PPTX files are parsed on the server (`pdfjs-dist`, `jszip`), which costs no tokens and does not depend on a vision model; only images go through the vision model or local Tesseract OCR. Uploads are held in memory (`multer.memoryStorage()`), never written to disk, and only derived text is persisted.
@@ -40,7 +40,7 @@ Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `clien
 
 ### 4.3.1 Importing material and turning it into an outline
 
-Two endpoints share the work: `POST /api/outline/extract` turns an uploaded image or document into plain text, and `POST /api/outline` turns text (or an existing deck's stored text) into a structured outline of up to six sections. The client (`client/app/library/new.tsx`) chains them, converts the result to Markdown, and saves it through `POST /api/documents`.
+Two endpoints share the work: `POST /api/outline/extract` turns an uploaded image or document into plain text, and `POST /api/outline` turns text (or an existing deck's stored text) into a structured outline of knowledge-point blocks together with an automatically recognised title and subject. The client (`client/app/library/new.tsx`) chains them, converts the result to Markdown, and saves it through `POST /api/documents`. The outline format is diagrammatic: each block has a `lead` and typed blocks (`head`, `p`, `table`, `cards`, `red`, `bullets`), and inline text can carry five colour tags (`<b>`, `<e>`, `<r>`, `<o>`, `<nb>`) that the client, the Word export and the PDF export all render natively.
 
 ```
 extract(file):
@@ -57,14 +57,19 @@ extract(file):
       if still empty -> 422 OCR_EMPTY
       return { text, provider: "ocr" }
 
-outline({ text, title?, deckId? }):           # exactly one of text | deckId
+outline({ text, title?, deckId?, fileName? }):   # exactly one of text | deckId
   if deckId: load deck where id = deckId AND userId = caller -> 404 if absent
-  title = title or deck title or first non-empty line trimmed to 30 chars
-  if AI enabled: try model (45 s timeout, source truncated to 6000 chars in prompt)
-      keep at most 6 sections, each with a heading and at least one point
-      on failure or no key -> fallbackOutline():
-          split text into sentences (length 8..), group by 4, heading = first clause
-  return { title, sections, provider }
+  chunks = splitSourceForOutline(text)           # at most 4 chunks, 45,000 chars each
+  if AI enabled:
+      for each chunk: call model (90 s timeout, temperature 0.3, max_tokens 8000)
+          parse with outlineSchema (title + optional subject + sections)
+          normalise blocks, keep at most 40 sections in total
+      merge chunks in order, dedupe headings
+      title = cleanOutlineTitle(model title or deck title or file name)
+      subject = recognised course code and name, or empty
+  on failure or no key -> fallbackOutline():
+      split text into sentences, group by 4, heading = first clause
+  return { title, subject, sections, provider }
 ```
 
 The extraction step rejects legacy `.doc` and `.ppt` with an explanatory message instead of a generic failure, and an unreadable file (corrupt archive, password-protected or mislabelled PDF) becomes 422 `DOC_UNREADABLE` / `PDF_LOCKED` rather than a 500. The upload limit is 20 MB and one file (`server/src/routes/outline.ts`).
@@ -101,23 +106,28 @@ For outlines, `POST /api/documents/:id/practice` enforces a one-to-one link betw
 The whole round is submitted once, in `POST /api/attempts` (`server/src/routes/attempts.ts`). The client (`client/app/quiz/[deckId]/index.tsx`) collects one answer per card and posts them together; the result is handed to the result screen through a module variable (`client/lib/lastResult.ts`) rather than a second fetch.
 
 ```
-POST /api/attempts { deckId, answers: [{ cardId, given, usedExplanation }] }:
+POST /api/attempts { deckId, answers: [{ cardId, given, usedExplanation }], skippedCardIds?: [] }:
   deck = findFirst(id = deckId, userId = caller) or 404 DECK_NOT_FOUND
-  cards = findMany(id in cardIds, deckId = deck.id)
-  if cards.count != unique(cardIds).count -> 400 CARD_MISMATCH
+  skippedOnly = skippedCardIds without a submitted answer
+  cards = findMany(id in unique(answer cardIds + skippedOnly), deckId = deck.id)
+  if cards.count != allCardIds.count -> 400 CARD_MISMATCH
+  ensure knowledge components and kpIds for the linked outline (failure is logged, never blocks)
   now = current time
   for each answer:
       isCorrect = compareAnswer(given, card.answer)
       quality = isCorrect ? (usedExplanation ? 4 : 5) : 2
       next = scheduleReview(card, quality, now)
   transaction:
+      apply BKT mastery updates and error types to linked components (4.3.9)
+      increment skippedCount for components of skippedOnly cards
+      if graded is empty: return null (all-skipped round, no empty attempt)
       update each card: easiness, intervalDays, repetitions, dueAt, lastReviewedAt
       create Attempt(userId, deckId, score, total, finishedAt)
-      createMany Answer(attemptId, cardId, given, isCorrect)
+      createMany Answer(attemptId, cardId, given, isCorrect, errorType)
       for each item:
           if correct: mark open WrongItem for (user, card) resolved
           else: upsert WrongItem(user, card), wrongCount + 1, lastWrongAt = now, resolved = false
-  return 201 { attempt summary, items[] with correct, answer, explanation, nextDueAt, intervalDays }
+  return 201 { attempt summary or null, items[] with correct, answer, explanation, nextDueAt, intervalDays, kpUpdates }
 
 scheduleReview(state, quality, now):              # server/src/lib/srs.ts, pure
   q = clamp(round(quality), 0, 5)
@@ -128,7 +138,7 @@ scheduleReview(state, quality, now):              # server/src/lib/srs.ts, pure
   easiness clamped to [1.3, 2.8], rounded to 2 decimals; dueAt = now + interval days
 ```
 
-Answer comparison is deliberately forgiving: `compareAnswer()` lower-cases the text, removes whitespace and strips a fixed set of Chinese and English punctuation before comparing, so `"Photosynthesis"`, `"photosynthesis."` and `"PHOTO SYNTHESIS"` all count as the same answer. The all-or-nothing transaction is what makes the next home screen agree with the result screen: a half-written round cannot happen. One current limitation is recorded here for honesty: the quiz screen does not yet send `usedExplanation`, so the quality-4 branch exists in the scheduling function and its unit tests but is not triggered by the app today; a correct answer is scored as quality 5.
+Answer comparison is deliberately forgiving: `compareAnswer()` lower-cases the text, removes whitespace and strips a fixed set of Chinese and English punctuation before comparing, so `"Photosynthesis"`, `"photosynthesis."` and `"PHOTO SYNTHESIS"` all count as the same answer. The all-or-nothing transaction is what makes the next home screen agree with the result screen: a half-written round cannot happen. Skipped cards are deliberately outside that transaction's denominator: they create no answer row and no wrong item, but their components receive a `skippedCount` increment that the next plan reads as a priority retest; an all-skipped submission returns `attempt: null` and does not create a zero-score round. One current limitation is recorded here for honesty: the quiz screen does not yet send `usedExplanation`, so the quality-4 branch exists in the scheduling function and its unit tests but is not triggered by the app today; a correct answer is scored as quality 5.
 
 ### 4.3.4 Computing today's revision direction
 
@@ -181,52 +191,99 @@ Two presentation details live on the server because they need the data: for fill
 
 `server/src/routes/community.ts` implements a small question-and-answer board scoped to the app's users. Listing returns questions with author nickname and answer counts; detail returns the question with answers ordered oldest first. Creating a question and answering require only a non-empty body within length limits. Accepting an answer is restricted to the asker (`403 NOT_QUESTION_OWNER` otherwise) and runs in one transaction: all answers on that question are set `accepted = false`, the chosen one is set `accepted = true`, and the question is marked `resolved = true`, so at most one answer is ever accepted. Deletion is limited to the question's author via `deleteMany({ id, userId })`, returning 404 when nothing matched.
 
+### 4.3.8 Knowledge components and question tagging
+
+The learner model starts by slicing an outline into knowledge components (KCs). `extractKnowledgePoints()` in `server/src/services/learner/kc.ts` calls the chat model with the outline title and Markdown when a key is configured and asks for `{ name, sectionHeading, summary, keywords[], prerequisites[] }` per component; the JSON is parsed with zod, names are deduplicated and trimmed to 2–18 characters, and the whole request has a 30-second timeout. Without a key, or after a model failure, `extractKcFallback()` splits the Markdown by section headings, takes a short name and keyword list from each section, and returns `provider: "fallback"`; a failed extraction never blocks practice or submission.
+
+`ensureKpsForDocument()` is the idempotent entry point. It creates the component rows only when the document has none, then tags any cards of the outline's deck whose `kpIds` is `"[]"` by `matchCardToKps()`: a card whose prompt contains a keyword or section heading is linked to that component, and a card that matches nothing is assigned to a component in round-robin order so every card still contributes to the profile. It is called when a practice is created or reused, when a submission finds untagged cards and when a plan is generated; a missing table or failed model call is logged and the rest of the request proceeds. `GET /library/focus` reads the resulting rows to build the profile (`overallMastery`, four level counts and up to six weak components).
+
+### 4.3.9 Bayesian Knowledge Tracing at submission
+
+`applyAttemptKpUpdates()` in `server/src/services/learner/engine.ts` runs inside the same Prisma transaction as the attempt. For each graded answer and each linked component it:
+
+1. reads the previous `KpMastery` row (creating the defaults in memory when absent);
+2. computes the BKT posterior — `P(L | correct) = P(L)(1−slip) / (P(L)(1−slip) + (1−P(L))·guess)` and the analogous wrong-answer posterior — and, only for a correct answer, adds the learning gain `P' + (1−P')·0.22`;
+3. classifies a wrong answer as `memory_decay` when the learner had two or more consecutive correct answers and at least three days have passed, `careless` when those consecutive answers were recent, and `concept_gap` otherwise;
+4. increments `attempts`, `correct` and `consecutiveCorrect`, stores the last error type and time, and advances a component-level `nextReviewAt` through the same SM-2 function used for cards;
+5. upserts the row and returns `{ kpId, before, after, delta, masteryScore, level }` for the response.
+
+The pure functions `updateMastery()`, `paramsForCard()`, `classifyError()` and `assessMastery()` in `bkt.ts` are unit-tested without a database. Parameters are prior 0.25, learn 0.22 and slip 0.10; the guess probability is `1 / optionCount` clamped to 0.10–0.30 for multiple choice and 0.05 for fill-in-the-blank. A component is `untested` with no attempts, `mastered` after at least three attempts at `P ≥ 0.95`, `weak` below `P < 0.5`, and `consolidating` otherwise. The model never supplies these numbers: it may only name components, tag questions and suggest error labels in prompts, while the probability arithmetic is deterministic code covered by 12 unit tests.
+
+### 4.3.10 Personalised study plan
+
+`server/src/services/learner/planner.ts` contains `buildStudyPlan()`, a pure function that receives the user's components with their BKT probability, attempts, last error type, `nextReviewAt`, prerequisites and `skippedCount`, plus a daily minute budget and horizon. It returns a list of tasks with a day index, type (`diagnose`, `relearn`, `practice`, `review`), deterministic reason text, estimated minutes, target mastery and sort order. The scheduler enforces three constraints: the sum of a day's `estMinutes` never exceeds `dailyMinutes`; a prerequisite component must have been studied or mastered before a dependent component is scheduled; and one component receives at most one task per day. Priorities put skipped components first (230), then due reviews (`200 + 10 × overdueDays`), weak/relearn tasks (`150 + (1−P) × 40`), practice (`110 + (1−P) × 40`) and first-time diagnosis (80). A component at `P ≥ 0.95` that is not due is not scheduled; a diagnosis-only component is revisited the next day; and an existing plan's skip marks are re-ranked into priority retests when the plan is reloaded.
+
+`GET /api/plan` calls `getOrCreatePlanForUser()`: if a plan exists and no component has an unconsumed `skippedCount`, the latest plan is returned; otherwise `createPlanForUser()` extracts any missing components, calls `buildStudyPlan()` and stores the plan and its items in one nested Prisma create. `POST /api/plan/generate` always rebuilds with the supplied `dailyMinutes` (15–180), `days` (1–14) and optional `targetDate`. `POST /api/plan/items/:itemId/skip` moves one item to the next day and returns the serialised plan; an item skipped on the final day is placed on an extra trailing day rather than dropped. Clients can then pass the item's component id to `GET /api/decks/:id?kpId=` or `POST /api/documents/:id/practice` to practise only that component.
+
+### 4.3.11 Accounts, guest mode and plan cleanup
+
+Registration in `server/src/routes/auth.ts` still accepts an e-mail and a password; the nickname defaults to the e-mail local part and can be changed later. The server allocates a random 8-digit `account` and retries on collision (at most 10 attempts), stores the bcrypt hash and returns `{ token, user }`, but the register screen shows the allocated account on a success page and does not sign the user in automatically. Sign-in accepts the numeric account or, for legacy accounts, the e-mail; an existing row without an account receives one lazily on sign-in or `/auth/me`. Guest mode creates a throwaway account with a random e-mail in `@guest.polaris.local`, a hashed random password and a 7-day JWT; `DELETE /api/auth/account` then removes the account and every cascade-linked row. Because `StudyPlan` has no foreign key to `User`, the delete handler explicitly removes that user's plans first; the same cleanup runs in `scripts/seed-demo.ts` before it recreates the demonstration account, and a boundary test asserts that no plan remains after deletion. Without it, restoring the demo would leave an old empty plan that `GET /api/plan` would return instead of generating a new one.
+
+### 4.3.12 Skipping, deferral and sharing
+
+The quiz screen sends `skippedCardIds` with the round; the attempt route excludes those cards from grading and the wrong-answer list, increments `skippedCount` on their components, and returns no attempt when every card was skipped. `POST /api/review/skip` changes a due card's `dueAt` to 00:01 the next day and restores the previous time when `restoreDueAt` is supplied; the review queue and home screen both read the same field. Plan items use `dayIndex` in the same way. Sharing a question from the quiz or review screen calls `shareCardToCommunity()` (`client/lib/shareCard.ts`): it creates a community question titled `【题目讨论】…`, includes the prompt and options but omits the answer, and the community detail screen reveals the reference answer only behind a collapsed control; list responses strip the answer-bearing body so it cannot be read from the preview.
+
+### 4.3.13 Document export
+
+`server/src/services/export.ts` renders the stored Markdown in four formats behind `GET /api/documents/:id/export?format=md|txt|docx|pdf`. Markdown is returned verbatim; plain text strips heading, quote and list markers and adds a UTF-8 BOM; `.docx` is a valid OOXML package built with JSZip (heading styles, table elements, cell shading for the diagrammatic outline) without adding a dependency; `.pdf` is written as PDF 1.4 with the built-in `STSong-Light` / `UniGB-UCS2-H` font and a ToUnicode map, with line wrapping and pagination implemented in the service. The same parser handles the old list-style outlines and the newer table/cards/colour-tag blocks, and the route sets the correct MIME type and an RFC 5987 `filename*` for Chinese titles.
+
 ## 4.4 Important code components
 
-Table 4.1 lists the files that carry rules or shared behaviour, with line counts taken from the tree on 2026-12-20; helper files under 50 lines are grouped with the component they serve. Screens are covered in Section 3.2 and are not repeated here.
+Table 4.1 lists the files that carry rules or shared behaviour, with line counts taken from the tree on 2026-12-26; helper files under 50 lines are grouped with the component they serve. Screens are covered in Section 3.2 and are not repeated here.
 
 ### Table 4.1 — Key server components
 
 | File | Lines | Responsibility |
 |---|---|---|
-| `server/src/index.ts` | 53 | `createApp()`: middleware order, health check, mounts 13 routers, `notFound` and `errorHandler` |
-| `server/src/env.ts` | 27 | Reads `PORT`, `JWT_SECRET`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL`; computes `ai.enabled` |
-| `server/src/db.ts` | 10 | Single `PrismaClient` instance, kept on `globalThis` in development |
+| `server/src/index.ts` | 55 | `createApp()`: middleware order, health check, mounts 14 routers, `notFound` and `errorHandler` |
+| `server/src/env.ts` | 26 | Reads `PORT`, `JWT_SECRET`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_VISION_MODEL`; computes `ai.enabled` |
+| `server/src/db.ts` | 9 | Single `PrismaClient` instance, kept on `globalThis` in development |
 | `server/src/middleware/auth.ts` | 35 | `signToken()` (7-day JWT), `requireAuth()`, `currentUserId()` |
-| `server/src/middleware/error.ts` | 64 | `ApiError`, `wrap()`, mapping of `ApiError`, `MulterError`, `ZodError` and unknown errors to one JSON shape |
-| `server/src/lib/srs.ts` | 74 | Pure scheduling: `qualityFromAnswer()`, `scheduleReview()`, `isDue()`, easiness bounds |
-| `server/src/routes/auth.ts` | 123 | Register, login, `/me`, nickname change, password change, account deletion |
-| `server/src/routes/decks.ts` | 209 | Deck list/create/detail/delete, add questions, response mappers `deckToJson()`/`cardToJson()` |
-| `server/src/routes/outline.ts` | 102 | Upload filter and 20 MB limit, `POST /extract`, `POST /` outline generation |
-| `server/src/routes/documents.ts` | 236 | Outline CRUD, Markdown-to-text conversion, `POST /:id/practice` one-deck-per-outline rule |
-| `server/src/routes/cards.ts` | 56 | Manual correction and deletion of an individual card |
-| `server/src/routes/attempts.ts` | 132 | Round grading, `compareAnswer()`, transactional attempt/answer/wrong-item update |
-| `server/src/routes/library.ts` | 335 | Grouped library, `toEntry()` accuracy and mastery, `planFor()`, weak-point and section extraction |
-| `server/src/routes/review.ts` | 47 | Cross-deck due queue ordered by `dueAt`, optional deck filter |
-| `server/src/routes/wrongItems.ts` | 82 | Wrong-answer list, resolve one, resolve all |
-| `server/src/routes/community.ts` | 213 | Questions, answers, accept transaction, owner-only delete |
-| `server/src/routes/search.ts` | 22 | Query validation (2–200 characters) and call to `searchMaterials()` |
-| `server/src/routes/solve.ts` | 32 | Image-only 8 MB upload and call to `analyzeImage()` |
+| `server/src/middleware/error.ts` | 63 | `ApiError`, `wrap()`, mapping of `ApiError`, `MulterError`, `ZodError` and unknown errors to one JSON shape |
+| `server/src/lib/srs.ts` | 71 | Pure scheduling: `qualityFromAnswer()`, `scheduleReview()`, `isDue()`, easiness bounds |
+| `server/src/routes/auth.ts` | 211 | Register (allocates the 8-digit account), login by account/e-mail, guest mode, `/me`, nickname change, password change, account deletion with plan cleanup |
+| `server/src/routes/decks.ts` | 210 | Deck list/create/detail/delete, add questions, optional `kpId` filter, response mappers `deckToJson()`/`cardToJson()` |
+| `server/src/routes/outline.ts` | 100 | Upload filter and 20 MB limit, `POST /extract`, `POST /` outline generation |
+| `server/src/routes/documents.ts` | 270 | Outline CRUD, Markdown-to-text conversion, `POST /:id/practice` one-deck-per-outline rule and component extraction |
+| `server/src/routes/cards.ts` | 55 | Manual correction and deletion of an individual card |
+| `server/src/routes/attempts.ts` | 197 | Round grading, `compareAnswer()`, skipped cards, transactional attempt/answer/wrong-item/BKT update |
+| `server/src/routes/library.ts` | 329 | Grouped library, `toEntry()` accuracy and mastery, `planFor()`, weak-point and section extraction, profile assembly |
+| `server/src/routes/review.ts` | 80 | Cross-deck due queue ordered by `dueAt`, optional deck filter, deferral (`POST /skip`) |
+| `server/src/routes/wrongItems.ts` | 83 | Wrong-answer list, resolve one, resolve all |
+| `server/src/routes/community.ts` | 209 | Questions, answers, accept transaction, owner-only delete |
+| `server/src/routes/search.ts` | 23 | Query validation (2–200 characters) and call to `searchMaterials()` |
+| `server/src/routes/solve.ts` | 30 | Image-only 8 MB upload and call to `analyzeImage()` |
 | `server/src/routes/stats.ts` | 74 | Totals, 7-day daily series built in local time |
+| `server/src/routes/plan.ts` | 80 | Plan read/generate, daily budget and item skip |
 | `server/src/services/ai/provider.ts` | 91 | Card generation: retry loop, timeout, JSON extraction, fallback switch |
 | `server/src/services/ai/types.ts` | 45 | `draftCardSchema`, `aiResponseSchema`, `sanitizeCard()` |
-| `server/src/services/ai/fallback.ts` | 117 | Deterministic card generator used without a key or after model failure |
-| `server/src/services/ai/prompts.ts` | 95 | System and user prompts for cards, solve, outline and search |
-| `server/src/services/ai/outline.ts` | 110 | Outline generation and sentence-grouping fallback |
-| `server/src/services/ai/search.ts` | 244 | Retrieval, scoring, snippets, answer grounding and citation filter |
-| `server/src/services/ai/vision.ts` | 208 | Vision model call, Tesseract OCR worker, CJK spacing cleanup, 422 codes |
-| `server/src/services/doc/read.ts` | 141 | `detectDocKind()`, PDF via pdfjs, DOCX/PPTX via JSZip, readable 422 errors |
+| `server/src/services/ai/fallback.ts` | 113 | Deterministic card generator used without a key or after model failure |
+| `server/src/services/ai/prompts.ts` | 129 | System and user prompts for cards, solve, outline and search |
+| `server/src/services/ai/outline.ts` | 243 | Outline generation, 45,000-character chunking and sentence-grouping fallback |
+| `server/src/services/ai/search.ts` | 309 | Retrieval, scoring, snippets, answer grounding and citation filter |
+| `server/src/services/ai/vision.ts` | 205 | Vision model call, Tesseract OCR worker, CJK spacing cleanup, 422 codes |
+| `server/src/services/doc/read.ts` | 137 | `detectDocKind()`, PDF via pdfjs, DOCX/PPTX via JSZip, readable 422 errors |
+| `server/src/services/learner/bkt.ts` | 102 | Pure BKT update, parameters, level assessment and error classification |
+| `server/src/services/learner/kc.ts` | 375 | Component extraction (model/fallback), card tagging, lazy ensure helpers |
+| `server/src/services/learner/planner.ts` | 227 | Deterministic plan scheduler with daily budget, prerequisite and skip rules |
+| `server/src/services/learner/engine.ts` | 476 | Transactional attempt→BKT updates, profile builder, plan create/load |
+| `server/src/services/export.ts` | 854 | Markdown / text / DOCX / PDF rendering of outlines and search results |
+| `server/src/services/outlineDoc.ts` | 328 | Parse/serialise the diagrammatic outline Markdown and its colour tags |
 
 ### Table 4.2 — Key client components
 
 | File | Lines | Responsibility |
 |---|---|---|
-| `client/lib/api.ts` | 142 | Base URL, token storage (SecureStore / `localStorage`), `request()` with unified error messages, `uploadRequest()` and `api.get/post/patch/del/upload` |
-| `client/lib/auth.tsx` | 81 | `AuthProvider`: restore token on start via `/auth/me`, `signIn`, `signUp`, `signOut`, `refreshUser` |
-| `client/lib/doc.ts` | 83 | `outlineToMarkdown()`, `searchToMarkdown()`, `exportMarkdown()` (web download, native `Share`) |
+| `client/lib/api.ts` | 160 | Base URL, token storage (SecureStore / `localStorage`), `request()` with unified error messages, `uploadRequest()`, `api.raw` and `api.get/post/patch/del/upload` |
+| `client/lib/auth.tsx` | 87 | `AuthProvider`: restore token on start via `/auth/me`, `signIn`, `signUp`, `signInAsGuest`, `signOut`, `refreshUser` |
+| `client/lib/doc.ts` | 131 | Outline/search Markdown conversion and four-format export (web download, native `Share`) |
+| `client/lib/outlineDoc.ts` | 221 | Client-side parser/renderer for the diagrammatic outline format and inline colour tags |
+| `client/lib/shareCard.ts` | 63 | One-tap share of a question to the community, with answer hidden from the preview |
 | `client/lib/lastResult.ts` | 13 | Hands the round result from the quiz screen to the result screen without a second request |
-| `client/lib/types.ts` | 222 | TypeScript shapes of API payloads used across screens |
-| `client/components/ui.tsx` | 238 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
+| `client/lib/types.ts` | 256 | TypeScript shapes of API payloads used across screens |
+| `client/components/ui.tsx` | 323 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
+| `client/components/MarkdownBlocks.tsx` | 256 | Renders the diagrammatic outline blocks (lead, head, paragraph, table, cards, red box) |
+| `client/components/FolderIcon.tsx` | 45 | Shared subject-folder icon |
 | `client/theme.ts` | 42 | Colour, spacing, radius and font-size tokens; no screen hard-codes values |
 
 Two implementation patterns repeat across the client and are worth naming. Every screen that fetches data keeps three explicit states — loading, error text, and content (often with an `Empty` branch) — using the shared components, so a failed request never leaves a blank page. The home screen and tabs use `useFocusEffect` rather than `useEffect` so returning from a practice round or an outline refreshes due counts and direction without a manual reload.
@@ -235,10 +292,10 @@ Two implementation patterns repeat across the client and are worth naming. Every
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-20）：`server/package.json`、`client/package.json`、`client/app.json`；`server/src/index.ts`、`env.ts`、`db.ts`、`middleware/auth.ts`、`middleware/error.ts`、`lib/srs.ts`、全部 13 个路由文件、`services/ai/`（provider、types、fallback、prompts、outline、search、vision）、`services/doc/read.ts`；`client/lib/api.ts`、`auth.tsx`、`doc.ts`、`lastResult.ts`、`components/ui.tsx`、`theme.ts`、`app/(tabs)/index.tsx`、`app/quiz/[deckId]/index.tsx`、`result.tsx`、`app/library/new.tsx`。运行环境版本为当机实测（Node 22.23.4 / npm 10.9.9）；Vitest 解析版本 2.1.9。
-- 表 4.1/4.2 的行数均来自 2026-12-20 的 `wc -l`（只统计源码行，不含测试）；若后续改动代码，定稿前重新统计一次。
+- 核对基线（2026-12-26）：`server/package.json`、`client/package.json`、`client/app.json`；`server/src/index.ts`、`env.ts`、`db.ts`、`middleware/auth.ts`、`middleware/error.ts`、`lib/srs.ts`、全部 14 个路由文件、`services/ai/`（provider、types、fallback、prompts、outline、search、vision）、`services/doc/read.ts`、`services/export.ts`、`services/outlineDoc.ts`、`services/learner/`（bkt、engine、kc、planner）；`client/lib/api.ts`、`auth.tsx`、`doc.ts`、`outlineDoc.ts`、`shareCard.ts`、`lastResult.ts`、`components/ui.tsx`、`components/MarkdownBlocks.tsx`、`components/FolderIcon.tsx`、`theme.ts`、`app/(tabs)/index.tsx`、`app/quiz/[deckId]/index.tsx`、`result.tsx`、`app/library/new.tsx`。运行环境版本为当机实测（Node 22.23.4 / npm 10.9.9）；Vitest 解析版本 2.1.9。
+- 表 4.1/4.2 的行数均来自 2026-12-26 的 `Get-Content ... .Count`（只统计源码行，不含测试）；若后续改动代码，定稿前重新统计一次。
 - 4.3.3 已如实写明客户端暂未传 `usedExplanation`（quality=4 分支目前只被单测覆盖）；若提交前补上该参数，需同步改这一句和第 5 节测试说明。
 - 4.3.1 的伪代码块和 4.3.4 的分支表可直接排版；若需要流程图，建议用 draw.io 画一张「材料 → 提纲 → 卡组 → 练习 → 方向」总图替换 4.3.1 的代码块，编号 4.1。
 - 未写任何未实测内容：性能（P95、冷启动）、可用性测试、APK 与真机表现仍留第 6 节；如后续测了，只回填第 6 节，不动本节。
 - 术语沿用 01–03：outline、deck、practice round（不写 attempt，除非指表名/字段）、direction engine、mastery、wrong answer、due、section；`documents` 只作表名，产品对象一律写 outline（或 document，仅指存储记录时）。
-- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 6 文件 79 例全过（测试 setup 强制关闭 AI，不联网）；`client` 下 `npx tsc --noEmit` 退出 0。用例数演进：34/3 文件（12-24 前）→ 62/4（12-24 补主链路/方向/社区）→ 65（12-25 早加游客 3 例）→ 67（12-25 午加超长材料 2 例）→ 76/5（12-25 下午加多格式导出：新增 `src/services/export.test.ts` 5 例，`boundary.test.ts` 加 4 例至 44；端点 38 → 39）。
+- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 7 文件 119 例全过（测试 setup 强制关闭 AI，不联网）；`client` 下 `npx tsc --noEmit` 退出 0。用例数演进：34/3 文件（12-24 前）→ 62/4（12-24 补主链路/方向/社区）→ 65（12-25 早加游客 3 例）→ 67（12-25 午加超长材料 2 例）→ 76/5（12-25 下午加多格式导出）→ 79（12-25 加图解提纲分段）→ 119/7（12-25 晚加学习者测试 12 例、导出与提纲测试增至 9/4 例、`boundary.test.ts` 增至 67 例）；端点 39 → 43（新增 `/plan` 3 个端点与 `POST /review/skip` 1 个；游客与数字账号已在 39 端点版本内）。
