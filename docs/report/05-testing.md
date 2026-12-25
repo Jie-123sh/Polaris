@@ -2,7 +2,7 @@
 
 > C2 初稿 ｜ 2026-12-20 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section reports what has been tested, how, and what the checks showed as of 25 December 2026. It describes the levels that make up the strategy (5.1), lists the 67 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
+This section reports what has been tested, how, and what the checks showed as of 25 December 2026. It describes the levels that make up the strategy (5.1), lists the 76 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
 
 ## 5.1 Testing strategy
 
@@ -13,7 +13,8 @@ Polaris is checked at four levels. The first three are automated or static and r
 | Unit — scheduling | `server/src/lib/srs.test.ts` | `qualityFromAnswer()` and `scheduleReview()` in `server/src/lib/srs.ts`: the four SM-2 branches, the easiness bounds and default handling, with no database | `npx vitest run` |
 | Unit — document extraction | `server/tests/doc.test.ts` | Format detection by extension and MIME, DOCX/PPTX text extraction and page order, 422 responses on damaged files; fixtures are built in memory with JSZip, no binary samples are committed | `npx vitest run` |
 | Unit — direction engine | `server/tests/direction.test.ts` | The seven priority rules of `planFor()` in `server/src/routes/library.ts`, including the 60% accuracy and 7-day boundaries and the +20 due-card cap | `npx vitest run` |
-| Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access, test-environment isolation, registration/login/password/deletion rules, guest accounts, the core outline-to-direction loop, and the asker-only acceptance rule | `npx vitest run` |
+| Unit — multi-format export | `server/src/services/export.test.ts` | Block parsing of Markdown, plain-text stripping, DOCX zip round-tripping through our own OOXML reader, PDF round-tripping through `pdfjs-dist` including multi-page wrapping | `npx vitest run` |
+| Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access, test-environment isolation, registration/login/password/deletion rules, guest accounts, multi-format document export, the core outline-to-direction loop, and the asker-only acceptance rule | `npx vitest run` |
 | Static types | both packages | The client and server compile under `strict` TypeScript; payload shapes in `client/lib/types.ts` are checked against the screen code | `npx tsc --noEmit` |
 | Manual walkthrough | `docs/empty-state-walkthrough.md`, `docs/logs/` | Empty, loading and error branches of all 21 screens; browser walkthroughs of the import and community flows | By hand, in the browser |
 | Usability session | not yet run | NFR-05 target: at least 4 of 5 first-time users complete the core flow unaided within 10 minutes | Pending (5.4) |
@@ -126,9 +127,22 @@ Polaris is checked at four levels. The first three are automated or static and r
 | TC-L01 | `POST /outline` with a title and roughly 33,000 characters | 200, title echoed, at least one section with points | 200, sections returned | Pass |
 | TC-L02 | `POST /decks` with the same text, `count: 3`, blank cards only | 201, deck id, 3 cards | 201, 3 cards | Pass |
 
+### Table 5.8 — Multi-format document export (`export.test.ts` and `boundary.test.ts`, added 25 December)
+
+| ID | Input / action | Expected | Observed | Result |
+|---|---|---|---|---|
+| TC-E01 | `markdownToBlocks` on an outline with H1/H2/H3, quote, bullets | 7 blocks with matching kinds and clean text | Matches | Pass |
+| TC-E02 | `toPlainTextFromBlocks` on the same sample | No `#` headings, `- ` bullets, `&` and `<标签>` intact | Matches | Pass |
+| TC-E03 | `renderExport(..., 'docx')` then read back with `readDocText(buf, 'docx')` | `PK` zip header; Chinese title, bullets and `<标签>` decoded identically | Round-trip text matches | Pass |
+| TC-E04 | `renderPdf` then `pdfjs-dist` text extraction | `%PDF-` header; Chinese heading and body extracted unchanged | Text matches | Pass |
+| TC-E05 | `renderPdf` on a 120-bullet outline | `numPages > 1`; bullet 1 and bullet 120 both present | 4 pages, no missing bullets | Pass |
+| TC-E06 | `POST /documents` with Chinese title, then export in `md`/`txt`/`docx`/`pdf` | 201; each format 200 with matching MIME, `Content-Disposition` filename, format magic | 201 / all 200 with correct MIME and magic | Pass |
+| TC-E07 | `GET /documents/:id/export` without `format`, and with `format=csv` | Default md 200; 400 on unsupported format | 200 / 400 | Pass |
+| TC-E08 | Export another user's document, and export with no token | 404 / 401 | 404 / 401 | Pass |
+
 ## 5.3 Results and bug fixes
 
-On 25 December 2026, `npx vitest run` in `server/` reported **4 files passed, 67 tests passed, 0 failed, 0 skipped** in 3.27 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases and 40 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 67/67 (100%), with no open failure. The 28 cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4, and the five cases added on 25 December (TC-G01–G03, TC-L01–L02) passed on their first run; the older 34 cases were not modified.
+On 25 December 2026, `npx vitest run` in `server/` reported **5 files passed, 76 tests passed, 0 failed, 0 skipped** in 3.06 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases, 5 export-rendering cases and 44 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 76/76 (100%), with no open failure. The 28 cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4, and the five cases added on 25 December (TC-G01–G03, TC-L01–L02) passed on their first run; the older 34 cases were not modified.
 
 ### 5.3.1 Oversized uploads and damaged files returned 500
 
@@ -172,8 +186,8 @@ The following are not measured in this section and are not claimed anywhere in i
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-25）：`npx vitest run` 4 文件 67 例全过、3.27 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`boundary.test.ts` 40）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
-- 12-25 改动：新增游客模式 `POST /auth/guest`（`server/src/routes/auth.ts`）、登录页「先逛逛，跳过登录」与设置页游客态（`client/lib/auth.tsx`、`client/app/(auth)/login.tsx`、`client/app/settings.tsx`、`client/lib/types.ts`）；`boundary.test.ts` 追加 TC-G01–G03 3 例，35 → 38，总数 62 → 65。同日去掉提纲与卡组接口的 20000 字上限（`outline.ts`、`decks.ts` 去掉 `.max(20000)`；`prompts.ts` 的卡组提示词改为向模型最多送 20000 字），新建提纲页去掉原文框与字数上限、导入后自动生成简介；`boundary.test.ts` 追加 TC-L01–L02 2 例，38 → 40，总数 65 → 67。端点 37 → 38（README 表、03-design 架构框、rubric、team-plan 同步）。
+- 核对基线（2026-12-25）：`npx vitest run` 5 文件 76 例全过、3.06 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`export.test.ts` 5、`boundary.test.ts` 44）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
+- 12-25 改动：新增游客模式 `POST /auth/guest`（`server/src/routes/auth.ts`）、登录页「先逛逛，跳过登录」与设置页游客态（`client/lib/auth.tsx`、`client/app/(auth)/login.tsx`、`client/app/settings.tsx`、`client/lib/types.ts`）；`boundary.test.ts` 追加 TC-G01–G03 3 例，35 → 38，总数 62 → 65。同日去掉提纲与卡组接口的 20000 字上限（`outline.ts`、`decks.ts` 去掉 `.max(20000)`；`prompts.ts` 的卡组提示词改为向模型最多送 20000 字），新建提纲页去掉原文框与字数上限、导入后自动生成简介；`boundary.test.ts` 追加 TC-L01–L02 2 例，38 → 40，总数 65 → 67。下午加多格式导出（`src/services/export.ts` 纯代码生成 docx/pdf/txt/md，`documents.ts` 新增 `GET /:id/export`，端点 38 → 39），`src/services/export.test.ts` 新增 5 例、`boundary.test.ts` 追加导出接口 4 例（boundary 40 → 44），总数 67 → 76。端点 37 → 38（README 表、03-design 架构框、rubric、team-plan 同步）。
 - 12-24 代码改动：commit `4d96503`（`wrongItems.ts` 的 `includeResolved` 改字面解析）、`322e111`（`library.ts` 导出 `planFor` 供单测；新增 `server/tests/direction.test.ts` 8 例；`boundary.test.ts` 追加 20 例：鉴权 5、主链路 11、社区 4）。改前 3 文件 34 例，改后 4 文件 62 例，全过。
 - 已同步数字（12-24）：`00-abstract.md` 的 Thirty-four → Sixty-two 与数字来源；`01-introduction.md` 的 34 → 62；`04-implementation.md` 4.1 基线；`README.md` 技术栈表与测试小节；`docs/rubric-checklist.md` 核对日期与用例数。`02-requirements.md` 的写作说明是 12-17 当天基线记录（33 例），未动。
 - 当天代码改动（commit `5fa5e67`）：`server/tests/setup-env.ts` 置空 `AI_API_KEY`/`AI_BASE_URL`；`server/tests/boundary.test.ts` 新增 TC-B15（`/api/health` 报 `aiEnabled: false`）。改前跑一次是 33 例、6.59 s（出题那例 1,381 ms，读到了 `.env` 真 key）；改后 34 例、1.41 s，不再依赖 `.env`。

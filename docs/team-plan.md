@@ -24,10 +24,10 @@
 | 模块 | 状态 | 证据 |
 |---|---|---|
 | 数据库 | 9 张表，Prisma 迁移已落库 | `server/prisma/schema.prisma` |
-| 后端 | 38 个 REST 接口，zod 校验，统一错误格式 | `server/src/routes/` 13 个路由文件 |
+| 后端 | 39 个 REST 接口，zod 校验，统一错误格式 | `server/src/routes/` 13 个路由文件 |
 | 前端 | 21 个页面，Expo Router 文件路由 | `client/app/` |
 | SM-2 排期 | 纯函数 + 10 个 Vitest 用例 | `server/src/lib/srs.ts` |
-| 自动化测试 | 4 个测试文件 67 例：SM-2、文档解析、复习方向七规则、接口边界 / 主链路 / 游客模式 / 超长材料 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
+| 自动化测试 | 5 个测试文件 76 例：SM-2、文档解析、复习方向七规则、多格式导出、接口边界 / 主链路 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
 | AI 层 | OpenAI 兼容调用、vision、提纲、检索，无 key 自动降级 | `server/src/services/ai/` |
 | 复习方向引擎 | 按个人数据排序，输出理由、薄弱点、小节名 | `server/src/routes/library.ts` |
 | 类型检查 | 前后端 `tsc --noEmit` 均 0 报错 | — |
@@ -65,7 +65,7 @@
 | F10 | 掌握度 | 正确率扣掉到期未复习的折扣 |
 | F11 | 拍照解题 | 图片上传，OCR 兜底，可分步讲解并存成卡 |
 | F12 | AI 检索 | 在自己的材料里检索，命中带出处编号 |
-| F13 | 文档导出 | 提纲与检索结果导成 Markdown |
+| F13 | 文档导出 | 提纲与检索结果导出 .md / Word (.docx) / PDF / 纯文本 |
 | F14 | 社区问答 | 发帖、回答、提问者采纳，服务端校验归属 |
 | F15 | 个人信息与设置 | 昵称、密码、清空错题、注销账号 |
 
@@ -142,7 +142,7 @@
 
 | 模块 | 数量 | 代表端点 |
 |---|---|---|
-| 认证 | 6 | `POST /auth/register`、`/login`、`PATCH /auth/profile`、`POST /auth/password`、`DELETE /auth/account` |
+| 认证 | 7 | `POST /auth/register`、`/login`、`/guest`、`GET /auth/me`、`PATCH /auth/profile`、`POST /auth/password`、`DELETE /auth/account` |
 | 卡组 | 5 | `GET/POST /decks`、`GET/DELETE /decks/:id`、`POST /decks/:id/generate` |
 | 卡片 | 2 | `PATCH/DELETE /cards/:id` |
 | 交卷 | 1 | `POST /attempts` |
@@ -150,10 +150,10 @@
 | 错题 | 3 | `GET /wrong-items`、`POST /wrong-items/:id/resolve`、`/resolve-all` |
 | 统计 | 1 | `GET /stats` |
 | AI | 4 | `POST /solve`、`POST /outline`、`POST /outline/extract`（讲义抽文）、`POST /search` |
-| 文档 | 6 | `GET/POST /documents`、`GET/PATCH/DELETE /documents/:id`、`POST /documents/:id/practice` |
+| 文档 | 7 | `GET/POST /documents`、`GET/PATCH/DELETE /documents/:id`、`GET /documents/:id/export`、`POST /documents/:id/practice` |
 | 个人库 | 2 | `GET /library`、`GET /library/focus` |
 | 社区 | 6 | `GET/POST /community/questions`、`GET /community/questions/:id`、`POST .../answers`、`POST .../accept`、`DELETE /community/questions/:id` |
-| **合计** | **38** | 另有不鉴权的 `GET /api/health` |
+| **合计** | **39** | 另有不鉴权的 `GET /api/health` |
 
 ---
 

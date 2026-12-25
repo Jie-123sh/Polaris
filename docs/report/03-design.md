@@ -24,7 +24,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 │  Express 4 API (TypeScript strict)           │
 │  server/src/index.ts                         │
 │  middleware/  requireAuth · ApiError         │
-│  routes/      13 files, 38 endpoints         │
+│  routes/      13 files, 39 endpoints         │
 │  lib/         srs.ts (SM-2, pure)            │
 │  services/    ai/ (provider, outline,        │
 │               vision, search, fallback)      │
@@ -120,7 +120,7 @@ Session gating is handled in `client/app/_layout.tsx`. `AuthProvider` (`client/l
 | 6 | Community | `(tabs)/community` | Tab | Question list with filters all / unsolved / mine and keyword search | `GET /community/questions` |
 | 7 | New outline | `library/new` | Library | Paste material, import a file or photo, optionally structure into an outline | `POST /outline`, `POST /documents`, `POST /outline/extract` |
 | 8 | My documents | `documents/index` | Library | Saved outlines and search results | `GET /documents` |
-| 9 | Document detail | `documents/[id]` | Library | Edit subject, generate or open the deck, export Markdown, delete | `GET /documents/:id`, `PATCH`, `DELETE`, `POST /documents/:id/practice` |
+| 9 | Document detail | `documents/[id]` | Library | Edit subject, generate or open the deck, export as Markdown, Word, PDF or plain text, delete | `GET /documents/:id`, `GET /documents/:id/export`, `PATCH`, `DELETE`, `POST /documents/:id/practice` |
 | 10 | New deck | `deck/new` | Practice | Build a deck from pasted notes | `POST /outline`, `POST /decks` |
 | 11 | Deck detail | `deck/[id]` | Practice | Inspect, edit or delete cards; regenerate more | `GET /decks/:id`, `POST /decks/:id/generate`, `PATCH/DELETE /cards/:id` |
 | 12 | Practice round | `quiz/[deckId]/index` | Practice | One question at a time; multiple choice or fill in the blank; submit round | `GET /decks/:id`, `POST /attempts` |
