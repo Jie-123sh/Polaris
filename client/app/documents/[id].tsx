@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import MarkdownBlocks from '../../components/MarkdownBlocks';
 import { Button, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { POINT_TAG_COLORS, exportDocument, splitPointTag } from '../../lib/doc';
+import { exportDocument } from '../../lib/doc';
 import type { ExportFormat } from '../../lib/doc';
 import type { DocumentDetail } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
@@ -190,68 +191,10 @@ export default function DocumentDetailScreen() {
       <ErrorText message={error} />
 
       <View style={styles.body}>
-        {renderMarkdown(doc.content)}
+        <MarkdownBlocks markdown={doc.content} />
       </View>
     </Screen>
   );
-}
-
-/** 只认导出用的那几种标记：# / ## / ### / > / -，够用且不引第三方解析器 */
-function renderMarkdown(markdown: string) {
-  const lines = markdown.split('\n');
-  return lines.map((line, index) => {
-    const key = `${index}-${line.slice(0, 8)}`;
-    const text = line.trimEnd();
-
-    if (text.startsWith('### ')) {
-      return (
-        <Text key={key} style={styles.h3}>
-          {text.slice(4)}
-        </Text>
-      );
-    }
-    if (text.startsWith('## ')) {
-      return (
-        <Text key={key} style={styles.h2}>
-          {text.slice(3)}
-        </Text>
-      );
-    }
-    if (text.startsWith('# ')) {
-      return (
-        <Text key={key} style={styles.h1}>
-          {text.slice(2)}
-        </Text>
-      );
-    }
-    if (text.startsWith('> ')) {
-      return (
-        <Text key={key} style={styles.quote}>
-          {text.slice(2)}
-        </Text>
-      );
-    }
-    if (text.startsWith('- ')) {
-      const { tag, rest } = splitPointTag(text.slice(2));
-      return (
-        <View key={key} style={styles.bulletRow}>
-          <View style={styles.dot} />
-          <Text style={styles.bulletText}>
-            {tag ? (
-              <Text style={{ color: POINT_TAG_COLORS[tag], fontWeight: '700' }}>【{tag}】 </Text>
-            ) : null}
-            {tag ? rest : text.slice(2)}
-          </Text>
-        </View>
-      );
-    }
-    if (text.trim() === '') return <View key={key} style={{ height: spacing.sm }} />;
-    return (
-      <Text key={key} style={styles.paragraph}>
-        {text}
-      </Text>
-    );
-  });
 }
 
 const styles = StyleSheet.create({

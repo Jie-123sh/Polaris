@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { markdownToBlocks, renderExport, renderPdf, toPlainTextFromBlocks } from './export';
+import JSZip from 'jszip';
+import { markdownToBlocks, renderDocx, renderExport, renderPdf, toPlainTextFromBlocks } from './export';
+import { outlineToMarkdown, parseDocBlocks } from './outlineDoc';
 import { readDocText } from './doc/read';
 
 // readDocText 里的 new Function('import()') 在 Vitest 沙箱跑不通（缺 dynamic import callback），
@@ -97,5 +99,84 @@ describe('导出渲染器', () => {
     expect(pages).toBeGreaterThan(1);
     expect(text.replace(/\s+/g, '')).toContain('第1条复习要点');
     expect(text.replace(/\s+/g, '')).toContain('第120条复习要点');
+  });
+
+  const GRAPHIC_SECTIONS = [
+    {
+      heading: '奈奎斯特采样定理',
+      lead: '题目给带宽求采样率，记住 <e>2fm</e>',
+      blocks: [
+        { type: 'head', text: '采样条件与频谱关系' },
+        { type: 'p', text: '无失真恢复要求 <e>fs ≥ 2fm</e>，<b>fm</b> 是最高频率' },
+        {
+          type: 'table',
+          rows: [
+            ['情况', '条件', '后果'],
+            ['无混叠', '<e>fs ≥ 2fm</e>', '<b>可完整重建</b>'],
+            ['混叠', '<r>fs < 2fm</r>', '<r>频谱重叠</r>'],
+          ],
+        },
+        { type: 'cards', items: ['算例 1 | <e>fm=4kHz</e> → <e>fs=8kHz</e>', '算例 2 | CD 采样率 <e>44.1kHz</e>'] },
+        { type: 'red', items: ['低于奈奎斯特率必然混叠，<r>滤波也救不回来</r>'] },
+      ],
+    },
+  ];
+
+  it('图解版式 Markdown 往返解析：提示条、色条小标题、表格、并排卡、红底框和行内色标全部还原', () => {
+    const md = outlineToMarkdown('多媒体通信考点提纲', GRAPHIC_SECTIONS);
+    expect(md).not.toContain('[术语]');
+    const blocks = parseDocBlocks(md);
+    const kinds = blocks.map((b) => b.kind);
+    expect(kinds).toContain('lead');
+    expect(kinds).toContain('h3');
+    expect(kinds).toContain('table');
+    expect(kinds).toContain('cards');
+    expect(kinds).toContain('red');
+
+    const lead = blocks.find((b) => b.kind === 'lead');
+    expect(lead && lead.kind === 'lead' ? lead.spans.some((s) => s.color === '047857' && s.text.includes('2fm')) : false).toBe(true);
+
+    const table = blocks.find((b) => b.kind === 'table');
+    expect(table && table.kind === 'table' ? table.rows.length : 0).toBe(3);
+    expect(table && table.kind === 'table' ? table.rows[1]![1]!.text : '').toBe('fs ≥ 2fm');
+
+    const p = blocks.find((b) => b.kind === 'p');
+    expect(p && p.kind === 'p' ? p.spans.some((s) => s.color === '1D4ED8' && s.text === 'fm') : false).toBe(true);
+
+    const cards = blocks.find((b) => b.kind === 'cards');
+    expect(cards && cards.kind === 'cards' ? cards.items[0]!.title : '').toBe('算例 1');
+  });
+
+  it('图解提纲导出 Word：生成真 w:tbl 表格、表头/红底/灰底底纹与彩色 run，且抽文无标签残留', async () => {
+    const md = outlineToMarkdown('多媒体通信考点提纲', GRAPHIC_SECTIONS);
+    const docx = await renderDocx(md);
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file('word/document.xml')!.async('string');
+    expect(xml).toContain('<w:tbl>');
+    expect(xml).toContain('w:fill="EEF2F7"');
+    expect(xml).toContain('w:fill="FEF2F2"');
+    expect(xml).toContain('w:fill="F3F4F6"');
+    expect(xml).toContain('<w:tblHeader/>');
+    expect(xml).toContain('w:color w:val="047857"');
+    expect(xml).not.toContain('&lt;e&gt;');
+
+    const text = await readDocText(docx, 'docx');
+    expect(text).toContain('无失真恢复要求');
+    expect(text).toContain('可完整重建');
+    expect(text).toContain('滤波也救不回来');
+    expect(text).toContain('44.1kHz');
+  });
+
+  it('图解提纲导出 PDF：画出底纹矩形与彩色文字指令，pdfjs 能抽出表格和卡片文字', async () => {
+    const md = outlineToMarkdown('多媒体通信考点提纲', GRAPHIC_SECTIONS);
+    const pdf = renderPdf(md);
+    const latin = pdf.toString('latin1');
+    expect(latin).toContain(' re f'); // 底色矩形
+    expect(latin).toContain('0.016 0.471 0.341 rg'); // 绿色 <e> #047857
+    const { text } = await extractPdfText(pdf);
+    const compact = text.replace(/\s+/g, '');
+    expect(compact).toContain('可完整重建');
+    expect(compact).toContain('44.1kHz');
+    expect(compact).not.toContain('<e>');
   });
 });

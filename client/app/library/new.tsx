@@ -1,17 +1,17 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, CardBox, ErrorText, Field, Screen } from '../../components/ui';
+import MarkdownBlocks from '../../components/MarkdownBlocks';
+import { Button, ErrorText, Field, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { POINT_TAG_COLORS, outlineToMarkdown, splitPointTag } from '../../lib/doc';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
 interface Outline {
   title: string;
   subject?: string;
-  sections: { heading: string; points: string[] }[];
+  markdown: string;
   provider: 'ai' | 'fallback';
 }
 
@@ -25,8 +25,6 @@ export default function NewOutlineScreen() {
   const [saving, setSaving] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const markdown = useMemo(() => (outline ? outlineToMarkdown(outline) : ''), [outline]);
 
   // 拿到材料文字后直接生成标题、科目和提纲，不用手填也不用多点按钮
   const generateFrom = async (raw: string, fileName?: string) => {
@@ -140,7 +138,7 @@ export default function NewOutlineScreen() {
     try {
       const res = await api.post<{ document: { id: string } }>('/documents', {
         title: outline.title,
-        content: markdown,
+        content: outline.markdown,
         kind: 'outline',
         subject: outline.subject?.trim() || undefined,
       });
@@ -215,25 +213,13 @@ export default function NewOutlineScreen() {
 
       {outline ? (
         <View style={{ marginTop: spacing.xl }}>
-          <Text style={styles.sectionLabel}>提纲预览</Text>
-          <Text style={styles.outlineTitle}>{outline.title}</Text>
-          {outline.subject ? (
-            <View style={styles.subjectRow}>
-              <Text style={styles.subjectBadge}>{outline.subject}</Text>
-              <Text style={styles.subjectHint}>科目已自动识别，保存后按此归档</Text>
-            </View>
-          ) : null}
-          {outline.provider === 'fallback' ? (
-            <Text style={styles.hint}>模型这次没返回结果，暂时退回按句子抽要点；可重试一次。</Text>
-          ) : (
-            <View style={styles.legendRow}>
-              {Object.entries(POINT_TAG_COLORS).map(([tag, color]) => (
-                <Text key={tag} style={[styles.legendTag, { color }]}>
-                  【{tag}】
-                </Text>
-              ))}
-            </View>
-          )}
+          <Text style={styles.sectionLabel}>提纲预览（与保存、导出后的版式一致）</Text>
+          <View style={styles.subjectRow}>
+            {outline.subject ? <Text style={styles.subjectBadge}>{outline.subject}</Text> : null}
+            <Text style={styles.subjectHint}>
+              {outline.provider === 'fallback' ? '模型本次未返回结果，已退回规则归纳' : '标题与科目已自动生成'}
+            </Text>
+          </View>
 
           <Button
             label={saving ? '正在保存…' : '存进我的库'}
@@ -242,27 +228,9 @@ export default function NewOutlineScreen() {
             style={{ marginBottom: spacing.md }}
           />
 
-          {outline.sections.map((section, index) => (
-            <CardBox key={index}>
-              <Text style={styles.heading}>
-                {index + 1}. {section.heading}
-              </Text>
-              {section.points.map((point, i) => {
-                const { tag, rest } = splitPointTag(point);
-                return (
-                  <View key={i} style={styles.pointRow}>
-                    <View style={styles.dot} />
-                    <Text style={styles.pointText}>
-                      {tag ? (
-                        <Text style={{ color: POINT_TAG_COLORS[tag], fontWeight: '700' }}>【{tag}】 </Text>
-                      ) : null}
-                      {tag ? rest : point}
-                    </Text>
-                  </View>
-                );
-              })}
-            </CardBox>
-          ))}
+          <View style={styles.previewBox}>
+            <MarkdownBlocks markdown={outline.markdown} />
+          </View>
         </View>
       ) : null}
     </Screen>
@@ -307,9 +275,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   subjectHint: { fontSize: fontSize.caption, color: colors.textMuted },
-  hint: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 18 },
-  heading: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
-  pointRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary, marginTop: 8 },
-  pointText: { flex: 1, fontSize: fontSize.body, color: colors.textMuted, lineHeight: 21 },
+  previewBox: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
 });

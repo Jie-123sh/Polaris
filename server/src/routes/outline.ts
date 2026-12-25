@@ -5,6 +5,7 @@ import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
 import { generateOutline } from '../services/ai/outline';
+import { outlineToMarkdown } from '../services/outlineDoc';
 import { type ExtractResult, extractDocumentText } from '../services/ai/vision';
 import { type DocKind, detectDocKind, readDocText } from '../services/doc/read';
 
@@ -98,6 +99,6 @@ outlineRouter.post(
     }
 
     const outline = await generateOutline(sourceTitle, sourceText, input.fileName);
-    res.json(outline);
+    res.json({ ...outline, markdown: outlineToMarkdown(outline.title, outline.sections) });
   }),
 );

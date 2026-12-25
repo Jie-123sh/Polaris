@@ -1,15 +1,23 @@
 import { z } from 'zod';
 import { env } from '../../env';
+import { type OutlineSection, type RawBlock, stripInline } from '../outlineDoc';
 import { OUTLINE_SYSTEM_PROMPT, buildOutlinePrompt } from './prompts';
 
-// 把卡组原文归纳成「章节 → 要点」。没配 AI 时按句子分组，只做最粗的整理
+// 把讲义原文归纳成「图解提纲块」。没配 AI 时退回按句子分组
 
 export interface Outline {
   title: string;
   subject: string;
-  sections: { heading: string; points: string[] }[];
+  sections: OutlineSection[];
   provider: 'ai' | 'fallback';
 }
+
+const rawBlockSchema = z.object({
+  type: z.string(),
+  text: z.string().optional(),
+  items: z.array(z.string()).optional(),
+  rows: z.array(z.array(z.string())).optional(),
+});
 
 const outlineSchema = z.object({
   title: z.string().trim().min(1),
@@ -18,11 +26,55 @@ const outlineSchema = z.object({
     .array(
       z.object({
         heading: z.string().trim().min(1),
-        points: z.array(z.string().trim().min(1)).min(1),
+        lead: z.string().trim().optional(),
+        blocks: z.array(rawBlockSchema).optional(),
+        points: z.array(z.string()).optional(),
       }),
     )
     .min(1),
 });
+
+type ParsedSection = z.infer<typeof outlineSchema>['sections'][number];
+
+/** 容错清洗模型给的 blocks：单个坏元素跳过而不是整篇报废，并补齐兼容用的 points（导出供单测） */
+export function normalizeSections(input: ParsedSection[]): OutlineSection[] {
+  const out: OutlineSection[] = [];
+  for (const s of input) {
+    const blocks: RawBlock[] = [];
+    for (const b of s.blocks ?? []) {
+      const t = b.type.trim().toLowerCase();
+      if ((t === 'head' || t === 'p') && b.text?.trim()) {
+        blocks.push({ type: t, text: b.text.trim().slice(0, 400) });
+      } else if (t === 'table' && b.rows && b.rows.length >= 2) {
+        const rows = b.rows.map((r) => r.map((c) => String(c ?? '').trim()).slice(0, 4)).filter((r) => r.length > 0);
+        const cols = Math.max(0, ...rows.map((r) => r.length));
+        if (cols >= 2 && rows.length >= 2) {
+          blocks.push({ type: 'table', rows: rows.map((r) => Array.from({ length: cols }, (_, i) => r[i] || '—')) });
+        }
+      } else if ((t === 'cards' || t === 'red' || t === 'bullets') && b.items?.length) {
+        const items = b.items.map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, t === 'red' ? 4 : 6);
+        if (items.length) blocks.push({ type: t, items });
+      }
+    }
+
+    const points =
+      s.points && s.points.some((p) => p.trim())
+        ? s.points.filter((p) => p.trim())
+        : blocks
+            .flatMap((b) => (b.text ? [b.text] : (b.items ?? [])))
+            .map((p) => stripInline(p))
+            .filter(Boolean)
+            .slice(0, 8);
+
+    out.push({
+      heading: stripInline(s.heading),
+      lead: s.lead?.trim() ? s.lead.trim() : undefined,
+      blocks,
+      points: points.length ? points : [stripInline(s.heading)],
+    });
+  }
+  return out;
+}
 
 /** 去掉模型受分段说明影响写进标题的「（第1段）」等后缀，并限制在 80 字以内（导出供单测） */
 export function cleanOutlineTitle(raw: string): string {
@@ -39,7 +91,7 @@ export function cleanOutlineTitle(raw: string): string {
 const SINGLE_CALL_CHARS = 50_000;
 const CHUNK_CHARS = 45_000;
 const MAX_CHUNKS = 4;
-const MAX_SECTIONS = 24; // 防异常死循环的宽上限，不再按老规则砍成 6 节
+const MAX_SECTIONS = 40; // 防异常死循环的宽上限，长讲义多段合并也不轻易截断
 
 /** 超长材料切分：优先在换行处断开，带 300 字重叠防止边界考点被切断（导出供单测） */
 export function splitSourceForOutline(text: string): string[] {
@@ -68,7 +120,7 @@ export async function generateOutline(deckTitle: string, sourceText: string, fil
         return {
           title: cleanOutlineTitle(parsed.title),
           subject: parsed.subject?.trim() ?? '',
-          sections: parsed.sections.slice(0, MAX_SECTIONS),
+          sections: normalizeSections(parsed.sections).slice(0, MAX_SECTIONS),
           provider: 'ai',
         };
       }
@@ -83,9 +135,9 @@ export async function generateOutline(deckTitle: string, sourceText: string, fil
         ),
       );
       const seen = new Set<string>();
-      const merged: Outline['sections'] = [];
+      const merged: OutlineSection[] = [];
       for (const part of parts) {
-        for (const section of part.sections) {
+        for (const section of normalizeSections(part.sections)) {
           if (seen.has(section.heading)) continue;
           seen.add(section.heading);
           merged.push(section);

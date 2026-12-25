@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { cleanOutlineTitle, splitSourceForOutline } from './outline';
+import { cleanOutlineTitle, normalizeSections, splitSourceForOutline } from './outline';
+
+describe('图解块清洗 normalizeSections', () => {
+  it('容错跳过坏 block，自动补齐兼容 points', () => {
+    const sections = normalizeSections([
+      {
+        heading: '<b>采样定理</b>',
+        lead: '抓 2fm',
+        blocks: [
+          { type: 'p', text: '条件 <e>fs ≥ 2fm</e>' },
+          { type: 'table', rows: [['A', 'B'], ['1', '2']] },
+          { type: 'unknown-type', text: '忽略我' },
+          { type: 'table', rows: [] },
+          { type: 'red', items: ['易错点'] },
+        ],
+      },
+    ]);
+    expect(sections[0]!.heading).toBe('采样定理');
+    expect(sections[0]!.blocks!.map((b) => b.type)).toEqual(['p', 'table', 'red']);
+    expect(sections[0]!.points!.length).toBeGreaterThan(0);
+  });
+});
 
 describe('提纲标题清洗（自动生成标题不带分段后缀）', () => {
   it('去掉模型从分段说明带出的「（第1段）」等后缀', () => {
