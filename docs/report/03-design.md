@@ -24,7 +24,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 │  Express 4 API (TypeScript strict)           │
 │  server/src/index.ts                         │
 │  middleware/  requireAuth · ApiError         │
-│  routes/      13 files, 37 endpoints         │
+│  routes/      13 files, 38 endpoints         │
 │  lib/         srs.ts (SM-2, pure)            │
 │  services/    ai/ (provider, outline,        │
 │               vision, search, fallback)      │
@@ -112,7 +112,7 @@ Session gating is handled in `client/app/_layout.tsx`. `AuthProvider` (`client/l
 
 | # | Screen | Route | Group | Primary purpose | Main API calls |
 |---|---|---|---|---|---|
-| 1 | Sign in | `(auth)/login` | Auth | E-mail and password sign-in; redirects to home | `POST /auth/login` |
+| 1 | Sign in | `(auth)/login` | Auth | E-mail and password sign-in, or a guest option that skips registration; redirects to home | `POST /auth/login`, `POST /auth/guest` |
 | 2 | Register | `(auth)/register` | Auth | Create an account (e-mail, password, nickname) | `POST /auth/register` |
 | 3 | Home | `(tabs)/index` | Tab | Today's direction; search entry; three quick actions; deck list | `GET /library/focus`, `GET /library` |
 | 4 | My library | `(tabs)/outline` | Tab | Outlines grouped by subject with due count, accuracy and mastery bar | `GET /library` |

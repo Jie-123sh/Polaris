@@ -27,7 +27,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 
 | 功能 | 说明 |
 |---|---|
-| 注册 / 登录 | 邮箱 + 密码，bcrypt 存储，JWT 有效期 7 天 |
+| 注册 / 登录 | 邮箱 + 密码，bcrypt 存储，JWT 有效期 7 天；登录页可「跳过登录」以游客身份直接试用，退出时账号与数据一并清除 |
 | **个人提纲库** | 贴材料生成提纲，按科目归档，每篇带自己的练习记录与掌握度；库里只有本人的内容 |
 | **今日复习方向** | 首页第一屏：按本人的错题、正确率、到期卡、上次练习时间排出「今天先看哪篇、哪一节、为什么」 |
 | 从提纲出题 | 一篇提纲养一个卡组，已有卡就复用，练习记录不散落 |
@@ -59,7 +59,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 | AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
 | OCR | tesseract.js（chi_sim + eng） | 没配视觉模型时兜底，只取文字不给讲解 |
 | 图片上传 | multer（内存存储） | 图片不落盘不入库，用完即回收 |
-| 测试 | Vitest | 4 个测试文件 62 例：SM-2、文档解析、复习方向七条规则、接口边界 / 主链路 / 越权 |
+| 测试 | Vitest | 4 个测试文件 65 例：SM-2、文档解析、复习方向七条规则、接口边界 / 主链路 / 游客模式 / 越权 |
 
 ## 目录结构
 
@@ -140,12 +140,13 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 
 ## 接口一览
 
-统一前缀 `/api`，除注册登录外都需要 `Authorization: Bearer <token>`。下表 37 个端点，另有健康检查 `GET /api/health`。
+统一前缀 `/api`，除注册、登录、游客外都需要 `Authorization: Bearer <token>`。下表 38 个端点，另有健康检查 `GET /api/health`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/auth/register` | 注册并返回 token |
 | POST | `/auth/login` | 登录 |
+| POST | `/auth/guest` | 游客模式：现建一次性账号并返回 token，无需注册 |
 | GET | `/auth/me` | 当前用户 |
 | PATCH | `/auth/profile` | 修改昵称 |
 | POST | `/auth/password` | 修改密码，必须先验旧密码（错误返回 400） |
@@ -276,7 +277,7 @@ cd server
 npm test
 ```
 
-`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts` 覆盖 docx / pptx 解析与坏文件 422；`tests/direction.test.ts` 覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts` 覆盖超长材料、空库、跨用户越权与无 token，以及注册登录改密注销、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
+`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts` 覆盖 docx / pptx 解析与坏文件 422；`tests/direction.test.ts` 覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts` 覆盖超长材料、空库、跨用户越权与无 token，以及注册登录改密注销、游客模式、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 

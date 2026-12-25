@@ -2,7 +2,7 @@
 
 > C2 初稿 ｜ 2026-12-20 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section reports what has been tested, how, and what the checks showed as of 24 December 2026. It describes the levels that make up the strategy (5.1), lists the 62 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
+This section reports what has been tested, how, and what the checks showed as of 25 December 2026. It describes the levels that make up the strategy (5.1), lists the 65 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
 
 ## 5.1 Testing strategy
 
@@ -13,12 +13,12 @@ Polaris is checked at four levels. The first three are automated or static and r
 | Unit — scheduling | `server/src/lib/srs.test.ts` | `qualityFromAnswer()` and `scheduleReview()` in `server/src/lib/srs.ts`: the four SM-2 branches, the easiness bounds and default handling, with no database | `npx vitest run` |
 | Unit — document extraction | `server/tests/doc.test.ts` | Format detection by extension and MIME, DOCX/PPTX text extraction and page order, 422 responses on damaged files; fixtures are built in memory with JSZip, no binary samples are committed | `npx vitest run` |
 | Unit — direction engine | `server/tests/direction.test.ts` | The seven priority rules of `planFor()` in `server/src/routes/library.ts`, including the 60% accuracy and 7-day boundaries and the +20 due-card cap | `npx vitest run` |
-| Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access, test-environment isolation, registration/login/password/deletion rules, the core outline-to-direction loop, and the asker-only acceptance rule | `npx vitest run` |
+| Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access, test-environment isolation, registration/login/password/deletion rules, guest accounts, the core outline-to-direction loop, and the asker-only acceptance rule | `npx vitest run` |
 | Static types | both packages | The client and server compile under `strict` TypeScript; payload shapes in `client/lib/types.ts` are checked against the screen code | `npx tsc --noEmit` |
 | Manual walkthrough | `docs/empty-state-walkthrough.md`, `docs/logs/` | Empty, loading and error branches of all 21 screens; browser walkthroughs of the import and community flows | By hand, in the browser |
 | Usability session | not yet run | NFR-05 target: at least 4 of 5 first-time users complete the core flow unaided within 10 minutes | Pending (5.4) |
 
-**Test isolation.** `server/vitest.config.ts` registers `tests/setup-env.ts` as a setup file, so it runs before any test module. It sets `DATABASE_URL=file:./test.db` and `NODE_ENV=test`, and blanks `AI_API_KEY` and `AI_BASE_URL`. Because `dotenv` (loaded in `server/src/env.ts`) does not overwrite variables that are already present, the developer's `server/.env` cannot change what the suite sees. Before the integration cases run, `ensureTestDb()` in `tests/helpers.ts` deletes `prisma/test.db` and copies `prisma/dev.db` — which carries the four committed migrations — to obtain the schema. Tests therefore never write to the demonstration database, and database files stay out of version control (`*.db` is ignored). The integration cases start the app on an ephemeral port (`listen(0)`) and send real `fetch` requests; nothing is mocked. Seven accounts are registered per run in `boundary.test.ts`: A owns the data, B is a second signed-in user, C is a new account with an empty library, one account is used for password and deletion checks, one walks the core outline-to-direction loop, and two exchange a community question; `direction.test.ts` touches no database.
+**Test isolation.** `server/vitest.config.ts` registers `tests/setup-env.ts` as a setup file, so it runs before any test module. It sets `DATABASE_URL=file:./test.db` and `NODE_ENV=test`, and blanks `AI_API_KEY` and `AI_BASE_URL`. Because `dotenv` (loaded in `server/src/env.ts`) does not overwrite variables that are already present, the developer's `server/.env` cannot change what the suite sees. Before the integration cases run, `ensureTestDb()` in `tests/helpers.ts` deletes `prisma/test.db` and copies `prisma/dev.db` — which carries the four committed migrations — to obtain the schema. Tests therefore never write to the demonstration database, and database files stay out of version control (`*.db` is ignored). The integration cases start the app on an ephemeral port (`listen(0)`) and send real `fetch` requests; nothing is mocked. Seven accounts are registered per run in `boundary.test.ts`: A owns the data, B is a second signed-in user, C is a new account with an empty library, one account is used for password and deletion checks, one walks the core outline-to-direction loop, two exchange a community question, and the guest block creates three throwaway accounts; `direction.test.ts` touches no database.
 
 ## 5.2 Test cases
 
@@ -111,9 +111,17 @@ Polaris is checked at four levels. The first three are automated or static and r
 | TC-I19 | The asker accepts the answer, then anyone reads the question | 204; detail `resolved: true`; exactly one accepted answer, the chosen one | 204, resolved, one accepted | Pass |
 | TC-I20 | The answerer deletes the question; then the asker deletes it; then detail is read | 404; 204; 404 | 404 / 204 / 404 | Pass |
 
+### Table 5.6 — Guest mode (`server/tests/boundary.test.ts`, added 25 December)
+
+| ID | Input / action | Expected | Observed | Result |
+|---|---|---|---|---|
+| TC-G01 | `POST /auth/guest` with no body; then `GET /auth/me` with the returned token; then log in with the guest email and a guessed password | 201, `guest: true`, nickname `游客####`, email `guest-########@guest.polaris.local`; `/auth/me` 200 with `guest: true`; login 401 | 201 / 200 / 401 | Pass |
+| TC-G02 | Create two guest accounts in a row; log in as a registered account | Two different user ids; the registered account has `guest: false` | Different / `false` | Pass |
+| TC-G03 | `DELETE /auth/account` as a guest, then reuse the token | 204; `GET /auth/me` 401 | 204 / 401 | Pass |
+
 ## 5.3 Results and bug fixes
 
-On 24 December 2026, `npx vitest run` in `server/` reported **4 files passed, 62 tests passed, 0 failed, 0 skipped** in 5.49 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases and 35 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 62/62 (100%), with no open failure. The 28 new cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4; the older 34 cases were not modified.
+On 25 December 2026, `npx vitest run` in `server/` reported **4 files passed, 65 tests passed, 0 failed, 0 skipped** in 3.52 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases and 38 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 65/65 (100%), with no open failure. The 28 cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4, and the three guest cases added on 25 December (TC-G01–G03) passed on their first run; the older 34 cases were not modified.
 
 ### 5.3.1 Oversized uploads and damaged files returned 500
 
@@ -157,7 +165,8 @@ The following are not measured in this section and are not claimed anywhere in i
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-24）：`npx vitest run` 4 文件 62 例全过、5.49 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`boundary.test.ts` 35）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
+- 核对基线（2026-12-25）：`npx vitest run` 4 文件 65 例全过、3.52 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`boundary.test.ts` 38）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
+- 12-25 改动：新增游客模式 `POST /auth/guest`（`server/src/routes/auth.ts`）、登录页「先逛逛，跳过登录」与设置页游客态（`client/lib/auth.tsx`、`client/app/(auth)/login.tsx`、`client/app/settings.tsx`、`client/lib/types.ts`）；`boundary.test.ts` 追加 TC-G01–G03 3 例，35 → 38，总数 62 → 65。端点 37 → 38（README 表、03-design 架构框、rubric、team-plan 同步）。
 - 12-24 代码改动：commit `4d96503`（`wrongItems.ts` 的 `includeResolved` 改字面解析）、`322e111`（`library.ts` 导出 `planFor` 供单测；新增 `server/tests/direction.test.ts` 8 例；`boundary.test.ts` 追加 20 例：鉴权 5、主链路 11、社区 4）。改前 3 文件 34 例，改后 4 文件 62 例，全过。
 - 已同步数字（12-24）：`00-abstract.md` 的 Thirty-four → Sixty-two 与数字来源；`01-introduction.md` 的 34 → 62；`04-implementation.md` 4.1 基线；`README.md` 技术栈表与测试小节；`docs/rubric-checklist.md` 核对日期与用例数。`02-requirements.md` 的写作说明是 12-17 当天基线记录（33 例），未动。
 - 当天代码改动（commit `5fa5e67`）：`server/tests/setup-env.ts` 置空 `AI_API_KEY`/`AI_BASE_URL`；`server/tests/boundary.test.ts` 新增 TC-B15（`/api/health` 报 `aiEnabled: false`）。改前跑一次是 33 例、6.59 s（出题那例 1,381 ms，读到了 `.env` 真 key）；改后 34 例、1.41 s，不再依赖 `.env`。
