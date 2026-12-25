@@ -27,7 +27,7 @@
 | 后端 | 38 个 REST 接口，zod 校验，统一错误格式 | `server/src/routes/` 13 个路由文件 |
 | 前端 | 21 个页面，Expo Router 文件路由 | `client/app/` |
 | SM-2 排期 | 纯函数 + 10 个 Vitest 用例 | `server/src/lib/srs.ts` |
-| 自动化测试 | 4 个测试文件 65 例：SM-2、文档解析、复习方向七规则、接口边界 / 主链路 / 游客模式 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
+| 自动化测试 | 4 个测试文件 67 例：SM-2、文档解析、复习方向七规则、接口边界 / 主链路 / 游客模式 / 超长材料 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
 | AI 层 | OpenAI 兼容调用、vision、提纲、检索，无 key 自动降级 | `server/src/services/ai/` |
 | 复习方向引擎 | 按个人数据排序，输出理由、薄弱点、小节名 | `server/src/routes/library.ts` |
 | 类型检查 | 前后端 `tsc --noEmit` 均 0 报错 | — |
@@ -54,7 +54,7 @@
 | 编号 | 功能 | 实现要点 |
 |---|---|---|
 | F1 | 邮箱注册 / 登录 | bcrypt 存储，JWT 7 天，token 失效回登录页 |
-| F2 | 建提纲 | 标题、科目、材料三段；材料 50-20000 字符服务端校验 |
+| F2 | 建提纲 | 标题、科目可选；材料 ≥50 字符服务端校验，不设上限 |
 | F3 | 提纲入库并按科目分组 | `documents` 表带 `subject`，我的库按科目分栏 |
 | F4 | 从提纲出题 | 一篇提纲养一个卡组，已有则复用，练习记录不分散 |
 | F5 | 答题与判分 | 逐题即时对错，选择题与填空题两类 |
@@ -265,7 +265,7 @@
 | A1 | 接入真实 AI key 与 vision 模型，改 prompt 让提纲小节名和题目可读 | `server/.env`、`services/ai/prompts.ts`、`vision.ts` | — | 配 key 后 `POST /outline` 输出的是人能读的小节标题；删掉 key 自动回降级且不报错 |
 | A2 | 用真模型重生成演示库的两篇提纲与题目，替换现在手改的降级题 | 数据库数据 | A1 | 演示账号 2 个科目共 ≥10 题，逐题答案可验 |
 | A3 | 打包 APK（EAS build 或本地），产出可安装包 | `client/app.json`、`eas.json`、`dist/` | A1、A2 | 手机上装得上，冷启动进登录页 |
-| A4 | 边界与越权自测：超长材料、空库、访问他人文档 | `server/tests/` | — | 20000 字材料不崩；他人文档返回 404 而非 403 |
+| A4 | 边界与越权自测：超长材料、空库、访问他人文档 | `server/tests/` | — | 3 万字材料可正常归纳出题；他人文档返回 404 而非 403 |
 | A5 | 演示数据重建脚本，供最后一天回滚 | `server/scripts/seed-demo.ts` | A2 | 一条命令恢复成能演示的状态 |
 | A6 | 写提交打包脚本与说明（按课程命名规则出 zip） | `03_Submission/`、`scripts/pack.sh` | 全员产出 | 跑一次得到合规文件名 |
 
