@@ -55,3 +55,9 @@ coverage/
 
 # OCR 语言包（首次运行自动下载，30MB，不入库）
 server/.ocr/
+
+# 本地截图/录屏用的临时工具目录（npm、Playwright、ffmpeg 等）
+.tools/
+
+# 最终提交 zip（体积大，上传 Moodle，不进 Git）
+03_Submission/*.zip
