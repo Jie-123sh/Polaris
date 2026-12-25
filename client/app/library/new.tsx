@@ -19,6 +19,7 @@ export default function NewOutlineScreen() {
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -26,7 +27,29 @@ export default function NewOutlineScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const markdown = useMemo(() => (outline ? outlineToMarkdown(outline) : ''), [outline]);
-  const tooShort = text.trim().length > 0 && text.trim().length < 50;
+
+  // 拿到材料文字后直接生成简介，不用再点一次按钮
+  const generateFrom = async (raw: string) => {
+    const clean = raw.trim();
+    if (clean.length < 50) {
+      setError('材料至少 50 个字，太短归纳不出结构');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setOutline(null);
+    try {
+      const res = await api.post<Outline>('/outline', {
+        text: clean,
+        title: title.trim() || undefined,
+      });
+      setOutline(res);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '生成失败');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // 拍一页课件转成原文，接地气；识别只转写，不归纳
   const importFromImage = async (fromCamera: boolean) => {
@@ -56,8 +79,10 @@ export default function NewOutlineScreen() {
 
       setPhotoBusy(true);
       const res = await api.upload<{ text: string; provider: 'vision' | 'ocr' }>('/outline/extract', form);
-      // 多页讲义可以连着拍，已有内容就往后接
-      setText((prev) => (prev.trim() ? `${prev.trim()}\n${res.text}` : res.text));
+      // 多页讲义可以连着拍，已有内容就往后接，接完自动重新生成
+      const merged = text.trim() ? `${text.trim()}\n${res.text}` : res.text;
+      setText(merged);
+      await generateFrom(merged);
     } catch (e) {
       setError(e instanceof Error ? e.message : '识别失败');
     } finally {
@@ -97,35 +122,13 @@ export default function NewOutlineScreen() {
 
       setPhotoBusy(true);
       const res = await api.upload<{ text: string; provider: string; kind?: string }>('/outline/extract', form);
-      setText((prev) => (prev.trim() ? `${prev.trim()}\n\n${res.text}` : res.text));
-      if (res.text.length > 20000) {
-        setError(`已导入 ${res.text.length} 字，超过 20000 字上限，生成前请删掉用不上的部分`);
-      }
+      const merged = text.trim() ? `${text.trim()}\n\n${res.text}` : res.text;
+      setText(merged);
+      await generateFrom(merged);
     } catch (e) {
       setError(e instanceof Error ? e.message : '导入失败');
     } finally {
       setPhotoBusy(false);
-    }
-  };
-
-  const generate = async () => {
-    if (text.trim().length < 50) {
-      setError('材料至少 50 个字，太短归纳不出结构');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setOutline(null);
-    try {
-      const res = await api.post<Outline>('/outline', {
-        text: text.trim(),
-        title: title.trim() || undefined,
-      });
-      setOutline(res);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '生成失败');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -135,7 +138,7 @@ export default function NewOutlineScreen() {
     setError(null);
     try {
       const res = await api.post<{ document: { id: string } }>('/documents', {
-        title: outline.title,
+        title: title.trim() || outline.title,
         content: markdown,
         kind: 'outline',
         subject: subject.trim() || undefined,
@@ -147,6 +150,14 @@ export default function NewOutlineScreen() {
     }
   };
 
+  const status = photoBusy
+    ? '正在读取材料…'
+    : busy
+      ? '正在生成材料简介…'
+      : text.trim()
+        ? `已读取 ${text.trim().length} 字`
+        : '';
+
   return (
     <Screen>
       <Pressable onPress={() => router.back()} style={styles.back}>
@@ -154,49 +165,59 @@ export default function NewOutlineScreen() {
       </Pressable>
 
       <Text style={styles.title}>新建提纲</Text>
-      <Text style={styles.subtitle}>拍课件、选文件（PDF / Word / PPT）或直接粘贴，识别出文字后归纳成「章节 → 要点」</Text>
+      <Text style={styles.subtitle}>拍课件、选文件（PDF / Word / PPT）或粘贴文字，直接生成材料简介（章节 → 要点）</Text>
+
+      <Field label="标题（可不填，默认取材料第一行）" value={title} onChangeText={setTitle} placeholder="例如：React Hooks 基础" />
+      <Field label="科目（用于归档）" value={subject} onChangeText={setSubject} placeholder="例如：CS385 移动应用开发" />
 
       <View style={styles.importRow}>
-        <Pressable style={styles.importBtn} onPress={() => importFromImage(true)} disabled={photoBusy}>
+        <Pressable style={styles.importBtn} onPress={() => importFromImage(true)} disabled={photoBusy || busy}>
           <Text style={styles.importIcon}>📷</Text>
           <Text style={styles.importTitle}>{photoBusy ? '处理中…' : '拍照'}</Text>
           <Text style={styles.importHint}>拍课件 / 题目</Text>
         </Pressable>
-        <Pressable style={styles.importBtn} onPress={() => importFromImage(false)} disabled={photoBusy}>
+        <Pressable style={styles.importBtn} onPress={() => importFromImage(false)} disabled={photoBusy || busy}>
           <Text style={styles.importIcon}>🖼️</Text>
           <Text style={styles.importTitle}>相册</Text>
           <Text style={styles.importHint}>选已存的截图</Text>
         </Pressable>
-        <Pressable style={styles.importBtn} onPress={importFromFile} disabled={photoBusy}>
+        <Pressable style={styles.importBtn} onPress={importFromFile} disabled={photoBusy || busy}>
           <Text style={styles.importIcon}>📄</Text>
           <Text style={styles.importTitle}>文件</Text>
           <Text style={styles.importHint}>PDF · Word · PPT</Text>
         </Pressable>
       </View>
 
-      <View style={{ marginBottom: spacing.md }}>
-        <Text style={styles.label}>材料原文（导入后可以直接改）</Text>
-        <Field
-          label=""
-          value={text}
-          onChangeText={setText}
-          placeholder="点上面三个按钮之一：拍照、选相册截图，或直接选 PDF / Word / PPT；识别出的文字会出现在这里，不想导入就直接贴"
-          multiline
-          style={styles.textArea}
-        />
-        <Text style={styles.counter}>
-          {text.trim().length} 字{tooShort ? '（还差一点）' : ''}
-        </Text>
-      </View>
+      {status ? <Text style={styles.status}>{status}</Text> : null}
 
-      <Field label="标题（可不填，默认取第一行）" value={title} onChangeText={setTitle} placeholder="例如：React Hooks 基础" />
-      <Field label="科目（用于归档）" value={subject} onChangeText={setSubject} placeholder="例如：CS385 移动应用开发" />
+      <Pressable onPress={() => setPasteOpen((open) => !open)} style={styles.pasteToggle}>
+        <Text style={styles.pasteToggleText}>{pasteOpen ? '收起文字输入' : '没有文件？直接粘贴文字'}</Text>
+      </Pressable>
 
-      <Button label={busy ? '正在归纳…' : '生成提纲'} onPress={generate} loading={busy} />
+      {pasteOpen ? (
+        <View style={{ marginBottom: spacing.md }}>
+          <Field
+            label="材料原文"
+            value={text}
+            onChangeText={setText}
+            placeholder="把笔记、讲义原文粘到这里，再点下面的按钮"
+            multiline
+            style={styles.textArea}
+          />
+          <Button
+            label={busy ? '正在归纳…' : '生成材料简介'}
+            onPress={() => generateFrom(text)}
+            loading={busy}
+            disabled={photoBusy || text.trim().length < 50}
+          />
+        </View>
+      ) : null}
+
       <ErrorText message={error} />
 
       {outline ? (
         <View style={{ marginTop: spacing.xl }}>
+          <Text style={styles.sectionLabel}>材料简介</Text>
           <Text style={styles.outlineTitle}>{outline.title}</Text>
           {outline.provider === 'fallback' ? (
             <Text style={styles.hint}>当前没配模型，这里是按句子顺序抽的要点；配好 key 后会归纳成真正的结构。</Text>
@@ -231,8 +252,7 @@ const styles = StyleSheet.create({
   backText: { fontSize: fontSize.caption, color: colors.textMuted },
   title: { fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
   subtitle: { marginTop: spacing.xs, marginBottom: spacing.lg, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 19 },
-  label: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
-  importRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
+  importRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
   importBtn: {
     flex: 1,
     paddingVertical: spacing.md,
@@ -245,8 +265,11 @@ const styles = StyleSheet.create({
   importIcon: { fontSize: 20, lineHeight: 26 },
   importTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.primary, marginTop: 2 },
   importHint: { fontSize: 10, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
-  textArea: { height: 180, textAlignVertical: 'top', paddingTop: spacing.md },
-  counter: { fontSize: 11, color: colors.textMuted, textAlign: 'right' },
+  status: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
+  pasteToggle: { paddingVertical: spacing.sm, marginBottom: spacing.xs },
+  pasteToggleText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '600' },
+  textArea: { height: 150, textAlignVertical: 'top', paddingTop: spacing.md },
+  sectionLabel: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
   outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
   hint: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 18 },
   heading: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },

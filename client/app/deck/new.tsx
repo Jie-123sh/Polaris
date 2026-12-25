@@ -91,9 +91,6 @@ export default function NewDeckScreen() {
       const res = await api.upload<{ text: string }>('/outline/extract', form);
       setSourceText(res.text);
       if (!title.trim()) setTitle(name.replace(/\.[^.]+$/, ''));
-      if (res.text.length > 20000) {
-        setError(`已导入 ${res.text.length} 字，超过 20000 字上限，出题前请删掉用不上的部分`);
-      }
     } catch (e) {
       setError(e instanceof Error ? e.message : '导入失败');
     } finally {
@@ -145,7 +142,7 @@ export default function NewDeckScreen() {
       <View style={{ marginBottom: spacing.md }}>
         <View style={styles.labelRow}>
           <Text style={styles.label}>原文</Text>
-          <Text style={styles.counter}>{sourceText.length} / 20000</Text>
+          <Text style={styles.counter}>{sourceText.length} 字</Text>
         </View>
         <TextInput
           value={sourceText}
