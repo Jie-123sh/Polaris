@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -58,18 +59,30 @@ export default function WrongListScreen() {
       <ErrorText message={error} />
 
       {items.length === 0 ? (
-        <Empty title="错题本是空的" hint="去练几组题，答错的会自动出现" />
+        <Empty icon="checkmark-done-circle-outline" title="错题本是空的" hint="去练几组题，答错的会自动出现" />
       ) : (
         items.map((item) => (
           <View key={item.id} style={styles.card}>
             <View style={styles.row}>
-              <Text style={styles.deck}>{item.deck.title}</Text>
-              <Text style={styles.count}>错 {item.wrongCount} 次</Text>
+              <View style={styles.deckRow}>
+                <Ionicons name="layers-outline" size={13} color={colors.textMuted} />
+                <Text style={styles.deck} numberOfLines={1}>{item.deck.title}</Text>
+              </View>
+              <View style={styles.countPill}>
+                <Text style={styles.count}>错 {item.wrongCount} 次</Text>
+              </View>
             </View>
             <Text style={styles.prompt}>{item.card.prompt}</Text>
-            <Text style={styles.answer}>答案：{item.card.answer}</Text>
+            <View style={styles.answerRow}>
+              <Ionicons name="checkmark-circle" size={15} color={colors.success} style={{ marginTop: 2 }} />
+              <Text style={styles.answer}>答案：{item.card.answer}</Text>
+            </View>
             {item.card.explanation ? <Text style={styles.explanation}>{item.card.explanation}</Text> : null}
-            <Pressable onPress={() => resolve(item.id)} style={styles.resolveButton}>
+            <Pressable
+              onPress={() => resolve(item.id)}
+              style={({ pressed }) => [styles.resolveButton, pressed && { opacity: 0.75 }]}
+            >
+              <Ionicons name="checkmark-outline" size={14} color={colors.primary} />
               <Text style={styles.resolveText}>标为已掌握</Text>
             </Pressable>
           </View>
@@ -89,13 +102,27 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
-  deck: { fontSize: fontSize.caption, color: colors.textMuted },
-  count: { fontSize: fontSize.caption, color: colors.danger, fontWeight: '600' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm },
+  deckRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  deck: { fontSize: fontSize.caption, color: colors.textMuted, flexShrink: 1 },
+  countPill: { backgroundColor: colors.dangerSoft, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3 },
+  count: { fontSize: 11, color: colors.danger, fontWeight: '700' },
   prompt: { fontSize: fontSize.body, color: colors.text, lineHeight: 22 },
-  answer: { marginTop: spacing.sm, fontSize: fontSize.caption, color: colors.success, fontWeight: '600' },
+  answerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: spacing.sm },
+  answer: { flex: 1, fontSize: fontSize.caption, color: colors.success, fontWeight: '600', lineHeight: 19 },
   explanation: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
-  resolveButton: { alignSelf: 'flex-start', marginTop: spacing.md, paddingVertical: 6, paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
-  resolveText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '600' },
+  resolveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    marginTop: spacing.md,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  resolveText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '700' },
 });

@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -63,7 +64,11 @@ export default function LibraryScreen() {
       <ErrorText message={error} />
 
       {subjects.length === 0 ? (
-        <Empty title="还没有科目文件夹" hint="导入第一份课件后会自动识别科目并建好文件夹；也可以先打开一篇文档改「归属科目」建文件夹" />
+        <Empty
+          icon="folder-open-outline"
+          title="还没有科目文件夹"
+          hint="导入第一份课件后会自动识别科目并建好文件夹；也可以先打开一篇文档改「归属科目」建文件夹"
+        />
       ) : (
         subjects.map((group) => (
           <Pressable
@@ -82,7 +87,7 @@ export default function LibraryScreen() {
                 {group.count} 篇文件{group.dueCards > 0 ? ` · ${group.dueCards} 张题到期` : ''}
               </Text>
             </View>
-            <Text style={styles.folderArrow}>›</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
         ))
       )}
@@ -91,8 +96,10 @@ export default function LibraryScreen() {
         <Text style={styles.folderTip}>点文件夹查看里面的文件；在文档详情页改「归属科目」可以把文件移到别的科目文件夹</Text>
       ) : null}
 
-      <Pressable style={styles.allLink} onPress={() => router.push('/documents')}>
-        <Text style={styles.allLinkText}>全部文档（含检索记录）›</Text>
+      <Pressable style={({ pressed }) => [styles.allLink, pressed && { opacity: 0.7 }]} onPress={() => router.push('/documents')}>
+        <Ionicons name="documents-outline" size={15} color={colors.textMuted} />
+        <Text style={styles.allLinkText}>全部文档（含检索记录）</Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
       </Pressable>
     </Screen>
   );
@@ -109,12 +116,18 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     marginBottom: spacing.md,
     gap: spacing.md,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
   folderBody: { flex: 1 },
   folderName: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
   folderMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
-  folderArrow: { color: colors.textMuted, fontSize: 24, fontWeight: '300' },
   folderTip: { fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
-  allLink: { alignItems: 'center', paddingVertical: spacing.lg },
+  allLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: spacing.lg,
+  },
   allLinkText: { fontSize: fontSize.caption, color: colors.textMuted },
 });

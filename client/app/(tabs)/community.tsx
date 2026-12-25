@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -77,14 +78,21 @@ export default function CommunityScreen() {
       </View>
 
       <View style={styles.searchRow}>
-        <TextInput
-          value={keyword}
-          onChangeText={setKeyword}
-          placeholder="搜问题关键词"
-          placeholderTextColor={colors.textMuted}
-          style={styles.search}
-        />
-        <Pressable style={styles.askButton} onPress={() => router.push('/community/new')}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search" size={16} color={colors.textMuted} />
+          <TextInput
+            value={keyword}
+            onChangeText={setKeyword}
+            placeholder="搜问题关键词"
+            placeholderTextColor="#9AA1B1"
+            style={styles.search}
+          />
+        </View>
+        <Pressable
+          style={({ pressed }) => [styles.askButton, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push('/community/new')}
+        >
+          <Ionicons name="add" size={17} color="#fff" />
           <Text style={styles.askText}>提问</Text>
         </Pressable>
       </View>
@@ -95,6 +103,7 @@ export default function CommunityScreen() {
         <Loading />
       ) : questions.length === 0 ? (
         <Empty
+          icon="chatbubbles-outline"
           title={keyword.trim() ? '没有匹配的问题' : '还没有人提问'}
           hint={keyword.trim() ? '换个关键词试试' : '点右上角「提问」发第一条'}
         />
@@ -110,9 +119,13 @@ export default function CommunityScreen() {
                 {item.title}
               </Text>
               {item.resolved ? (
-                <Text style={styles.solvedTag}>已解决</Text>
+                <View style={styles.solvedTag}>
+                  <Text style={styles.solvedTagText}>已解决</Text>
+                </View>
               ) : (
-                <Text style={styles.openTag}>待解决</Text>
+                <View style={styles.openTag}>
+                  <Text style={styles.openTagText}>待解决</Text>
+                </View>
               )}
             </View>
             <Text style={styles.body} numberOfLines={2}>
@@ -142,26 +155,37 @@ const styles = StyleSheet.create({
   chipText: { fontSize: fontSize.caption, color: colors.textMuted, fontWeight: '600' },
   chipTextActive: { color: colors.primary },
   searchRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
-  search: {
+  searchBox: {
     flex: 1,
-    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 46,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
+  },
+  search: {
+    flex: 1,
+    height: '100%',
     fontSize: fontSize.body,
     color: colors.text,
-  },
+    outlineStyle: 'none',
+  } as never,
   askButton: {
-    height: 44,
-    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    gap: 2,
+    height: 46,
+    paddingHorizontal: 14,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    boxShadow: '0 6px 16px rgba(47, 91, 234, 0.24)',
   },
-  askText: { color: '#fff', fontSize: fontSize.body, fontWeight: '600' },
+  askText: { color: '#fff', fontSize: fontSize.body, fontWeight: '700' },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -169,11 +193,24 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    boxShadow: '0 1px 2px rgba(18, 23, 42, 0.04), 0 6px 18px rgba(18, 23, 42, 0.04)',
   },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   title: { flex: 1, fontSize: fontSize.body, fontWeight: '700', color: colors.text, lineHeight: 21 },
-  solvedTag: { fontSize: 11, color: colors.success, fontWeight: '700' },
-  openTag: { fontSize: 11, color: colors.danger, fontWeight: '700' },
+  solvedTag: {
+    backgroundColor: colors.successSoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  solvedTagText: { fontSize: 11, color: colors.success, fontWeight: '700' },
+  openTag: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  openTagText: { fontSize: 11, color: colors.danger, fontWeight: '700' },
   body: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
   meta: { marginTop: spacing.sm, fontSize: 11, color: colors.textMuted },
 });
