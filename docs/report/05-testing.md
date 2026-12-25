@@ -2,7 +2,7 @@
 
 > C2 初稿 ｜ 2026-12-20 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section reports what has been tested, how, and what the checks showed as of 25 December 2026. It describes the levels that make up the strategy (5.1), lists the 76 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
+This section reports what has been tested, how, and what the checks showed as of 25 December 2026. It describes the levels that make up the strategy (5.1), lists the 79 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and four defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
 
 ## 5.1 Testing strategy
 
@@ -142,7 +142,7 @@ Polaris is checked at four levels. The first three are automated or static and r
 
 ## 5.3 Results and bug fixes
 
-On 25 December 2026, `npx vitest run` in `server/` reported **5 files passed, 76 tests passed, 0 failed, 0 skipped** in 3.06 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases, 5 export-rendering cases and 44 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 76/76 (100%), with no open failure. The 28 cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4, and the five cases added on 25 December (TC-G01–G03, TC-L01–L02) passed on their first run; the older 34 cases were not modified.
+On 25 December 2026, `npx vitest run` in `server/` reported **6 files passed, 79 tests passed, 0 failed, 0 skipped** in 3.11 s (Vitest 2.1.9 on Node 22.23.4): 10 scheduling cases, 9 extraction cases, 8 direction-engine cases, 2 outline-chunking cases, 6 export-rendering cases and 44 boundary and integration cases. `npx tsc --noEmit` exited 0 in both `server/` and `client/`. The automated pass rate is therefore 79/79 (100%), with no open failure. The 28 cases added on 24 December (TC-R01–R08 and TC-I01–I20) passed on their first run after the fix described in 5.3.4, and the five cases added on 25 December (TC-G01–G03, TC-L01–L02) passed on their first run; the older 34 cases were not modified.
 
 ### 5.3.1 Oversized uploads and damaged files returned 500
 
@@ -186,7 +186,7 @@ The following are not measured in this section and are not claimed anywhere in i
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-25）：`npx vitest run` 5 文件 76 例全过、3.06 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`export.test.ts` 5、`boundary.test.ts` 44）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
+- 核对基线（2026-12-25）：`npx vitest run` 6 文件 79 例全过、3.11 s（`srs.test.ts` 10、`doc.test.ts` 9、`direction.test.ts` 8、`outline.test.ts` 2、`export.test.ts` 6、`boundary.test.ts` 44）；`server` 与 `client` 的 `npx tsc --noEmit` 均退出 0。Vitest 2.1.9、Node 22.23.4。
 - 12-25 改动：新增游客模式 `POST /auth/guest`（`server/src/routes/auth.ts`）、登录页「先逛逛，跳过登录」与设置页游客态（`client/lib/auth.tsx`、`client/app/(auth)/login.tsx`、`client/app/settings.tsx`、`client/lib/types.ts`）；`boundary.test.ts` 追加 TC-G01–G03 3 例，35 → 38，总数 62 → 65。同日去掉提纲与卡组接口的 20000 字上限（`outline.ts`、`decks.ts` 去掉 `.max(20000)`；`prompts.ts` 的卡组提示词改为向模型最多送 20000 字），新建提纲页去掉原文框与字数上限、导入后自动生成简介；`boundary.test.ts` 追加 TC-L01–L02 2 例，38 → 40，总数 65 → 67。下午加多格式导出（`src/services/export.ts` 纯代码生成 docx/pdf/txt/md，`documents.ts` 新增 `GET /:id/export`，端点 38 → 39），`src/services/export.test.ts` 新增 5 例、`boundary.test.ts` 追加导出接口 4 例（boundary 40 → 44），总数 67 → 76。端点 37 → 38（README 表、03-design 架构框、rubric、team-plan 同步）。
 - 12-24 代码改动：commit `4d96503`（`wrongItems.ts` 的 `includeResolved` 改字面解析）、`322e111`（`library.ts` 导出 `planFor` 供单测；新增 `server/tests/direction.test.ts` 8 例；`boundary.test.ts` 追加 20 例：鉴权 5、主链路 11、社区 4）。改前 3 文件 34 例，改后 4 文件 62 例，全过。
 - 已同步数字（12-24）：`00-abstract.md` 的 Thirty-four → Sixty-two 与数字来源；`01-introduction.md` 的 34 → 62；`04-implementation.md` 4.1 基线；`README.md` 技术栈表与测试小节；`docs/rubric-checklist.md` 核对日期与用例数。`02-requirements.md` 的写作说明是 12-17 当天基线记录（33 例），未动。

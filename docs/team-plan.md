@@ -27,7 +27,7 @@
 | 后端 | 39 个 REST 接口，zod 校验，统一错误格式 | `server/src/routes/` 13 个路由文件 |
 | 前端 | 21 个页面，Expo Router 文件路由 | `client/app/` |
 | SM-2 排期 | 纯函数 + 10 个 Vitest 用例 | `server/src/lib/srs.ts` |
-| 自动化测试 | 5 个测试文件 76 例：SM-2、文档解析、复习方向七规则、多格式导出、接口边界 / 主链路 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
+| 自动化测试 | 6 个测试文件 79 例：SM-2、文档解析、复习方向七规则、多格式导出、提纲分段、接口边界 / 主链路 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
 | AI 层 | OpenAI 兼容调用、vision、提纲、检索，无 key 自动降级 | `server/src/services/ai/` |
 | 复习方向引擎 | 按个人数据排序，输出理由、薄弱点、小节名 | `server/src/routes/library.ts` |
 | 类型检查 | 前后端 `tsc --noEmit` 均 0 报错 | — |
