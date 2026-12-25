@@ -280,7 +280,7 @@ cd server
 npm test
 ```
 
-共 6 个测试文件 84 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`tests/outline.test.ts`（4 例）覆盖提纲分段与清洗；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（44 例）覆盖空库、跨用户越权与无 token，以及注册登录改密注销、游客模式、超长材料不再被 20000 字上限拦截、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
+共 6 个测试文件 87 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`tests/outline.test.ts`（4 例）覆盖提纲分段与清洗；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（47 例）覆盖空库、跨用户越权与无 token，以及注册登录改密注销、游客模式、超长材料不再被 20000 字上限拦截、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 

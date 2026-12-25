@@ -56,7 +56,8 @@ export function searchToMarkdown(result: SearchResult): string {
   const time = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}:${pad(stamp.getMinutes())}`;
 
   const lines = [`# ${result.query}`, ''];
-  lines.push(`> 检索范围：我的卡组材料 · ${time} · 命中 ${result.hits.length} 条`);
+  const scopeLabel = result.mode === 'general-ai' ? 'AI 直接问答' : result.mode === 'material-ai' ? '我的材料 + AI' : '我的材料检索';
+  lines.push(`> 检索范围：${scopeLabel} · ${time} · 命中 ${result.hits.length} 条`);
   lines.push('');
 
   if (result.answer) {

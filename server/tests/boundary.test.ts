@@ -631,3 +631,61 @@ describe('多格式导出接口', () => {
     expect(anon.status).toBe(401);
   });
 });
+
+describe('搜索与提问接口', () => {
+  it('TC-S01 纯检索模式同时命中库内提纲文档和卡组，且不搜出他人材料', async () => {
+    const alice = await prisma.user.findUniqueOrThrow({ where: { email: 'alice@polaris.test' } });
+    const doc = await prisma.document.create({
+      data: {
+        userId: alice.id,
+        kind: 'outline',
+        subject: '测试科目',
+        title: '量子谐振腔笔记',
+        content: '量子谐振腔 quantumzeta9 的谐振频率由腔长和折射率决定，常用于激光选频。',
+      },
+    });
+    const deck = await prisma.deck.create({
+      data: { userId: alice.id, title: '光学卡组', sourceText: 'nebulakey77 是指模拟测试用的特定滤波器参数组合，带宽为 20 nm。' },
+    });
+    await prisma.card.create({
+      data: { deckId: deck.id, type: 'blank', prompt: 'nebulakey77 对应的带宽是多少？', answer: '20 nm' },
+    });
+
+    const docRes = await post('/search', tokenA, { query: 'quantumzeta9', scope: 'materials' });
+    expect(docRes.status).toBe(200);
+    const docBody = (await docRes.json()) as { mode: string; answer: string | null; hits: { kind: string; documentId: string | null }[] };
+    expect(docBody.mode).toBe('search-only');
+    expect(docBody.answer).toBeNull();
+    expect(docBody.hits.some((h) => h.kind === 'outline' && h.documentId === doc.id)).toBe(true);
+
+    const deckRes = await post('/search', tokenA, { query: 'nebulakey77', scope: 'materials' });
+    const deckBody = (await deckRes.json()) as { hits: { kind: string; deckId: string | null }[] };
+    expect(deckBody.hits.some((h) => h.deckId === deck.id)).toBe(true);
+
+    // tokenB 搜同样关键词，看不到 tokenA 的文档
+    const bobRes = await post('/search', tokenB, { query: 'quantumzeta9', scope: 'materials' });
+    const bobBody = (await bobRes.json()) as { hits: { documentId: string | null }[] };
+    expect(bobBody.hits.every((h) => h.documentId !== doc.id)).toBe(true);
+  });
+
+  it('TC-S02 纯检索无命中时返回空列表，不伪造 AI 回答', async () => {
+    const res = await post('/search', tokenA, { query: '不存在词条zxqw9876', scope: 'materials' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { hits: unknown[]; answer: string | null };
+    expect(body.hits).toEqual([]);
+    expect(body.answer).toBeNull();
+  });
+
+  it('TC-S03 短于 2 字、非法 scope 返回 400，无 token 返回 401', async () => {
+    const short = await post('/search', tokenA, { query: 'a' });
+    const badScope = await post('/search', tokenA, { query: '合法关键词', scope: 'everything' });
+    const anon = await fetch(`${base}/search`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '合法关键词' }),
+    });
+    expect(short.status).toBe(400);
+    expect(badScope.status).toBe(400);
+    expect(anon.status).toBe(401);
+  });
+});

@@ -116,9 +116,9 @@ export interface QuestionDetail extends Omit<QuestionSummary, 'answerCount'> {
 /** AI 检索：在自己账号下的卡组材料里找，配了模型才有归纳答案 */
 export interface SearchHit {
   index: number;
-  deckId: string;
-  deckTitle: string;
-  kind: 'material' | 'card';
+  kind: 'outline' | 'material' | 'card';
+  documentId: string | null;
+  deckId: string | null;
   label: string;
   snippet: string;
   score: number;
@@ -129,6 +129,7 @@ export interface SearchResult {
   answer: string | null;
   citations: number[];
   hits: SearchHit[];
+  mode?: 'material-ai' | 'general-ai' | 'search-only' | 'fallback';
   provider: 'ai' | 'fallback';
   tookMs: number;
 }

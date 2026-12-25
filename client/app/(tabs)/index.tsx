@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -10,6 +10,12 @@ import { colors, fontSize, radius, spacing } from '../../theme';
 // 首页第一件事是「你今天该复习什么」，卡组列表排在后面
 export default function HomeScreen() {
   const router = useRouter();
+  const [searchInput, setSearchInput] = useState('');
+  const goSearch = () => {
+    const q = searchInput.trim();
+    if (q.length >= 2) router.push({ pathname: '/search', params: { q } });
+    else router.push('/search');
+  };
   const { user } = useAuth();
   const [decks, setDecks] = useState<DeckSummary[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -102,10 +108,20 @@ export default function HomeScreen() {
         ) : null}
       </View>
 
-      <Pressable style={styles.searchBar} onPress={() => router.push('/search')}>
-        <Text style={styles.searchIcon}>⌕</Text>
-        <Text style={styles.searchText}>搜我的材料，AI 给答案</Text>
-      </Pressable>
+      <View style={styles.searchBar}>
+        <Pressable onPress={goSearch} hitSlop={8}>
+          <Text style={styles.searchIcon}>⌕</Text>
+        </Pressable>
+        <TextInput
+          value={searchInput}
+          onChangeText={setSearchInput}
+          placeholder="搜我的材料，或直接问 AI 问题…"
+          placeholderTextColor={colors.textMuted}
+          style={styles.searchInput}
+          onSubmitEditing={goSearch}
+          returnKeyType="search"
+        />
+      </View>
 
       <View style={styles.metrics}>
         <Metric label="提纲" value={focus?.summary.documents ?? 0} />
@@ -233,8 +249,8 @@ const styles = StyleSheet.create({
     height: 44,
     marginBottom: spacing.lg,
   },
-  searchIcon: { fontSize: 16, color: colors.textMuted },
-  searchText: { fontSize: fontSize.caption, color: colors.textMuted },
+  searchIcon: { fontSize: 18, color: colors.textMuted },
+  searchInput: { flex: 1, fontSize: fontSize.body, color: colors.text, height: '100%', outlineStyle: 'none' } as never,
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   newButton: { height: 36, paddingHorizontal: spacing.lg },
   metrics: {
