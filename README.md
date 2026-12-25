@@ -2,6 +2,8 @@
 
 CS385FZ Mobile Application Development · Final Project · Maynooth International Engineering College · 2026-27 S1
 
+GitHub 仓库：https://github.com/Jie-123sh/Polaris ｜ Group 14
+
 Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲义整理成提纲，存进属于自己的提纲库；App 盯着这个人的库——哪一节错得多、哪篇很久没碰、哪些卡今天到期——算出他今天该往哪儿走。题只是用来量掌握程度的手段，不是产品本身。
 
 > 学什么由你决定，先复习什么交给 Polaris。
@@ -87,7 +89,7 @@ Polaris/
 ├── server/                    # Express API
 │   ├── prisma/schema.prisma   # 9 张表，可直接生成 ER 图
 │   └── src/
-│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline / search / documents / library / community
+│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline / search / documents / library / community（13 文件 39 端点）
 │       ├── services/ai/       # provider / prompts / fallback / vision / outline / search / types
 │       ├── lib/srs.ts         # SM-2 纯函数
 │       └── middleware/        # 认证、统一错误处理
@@ -278,7 +280,7 @@ cd server
 npm test
 ```
 
-`src/lib/srs.test.ts` 覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts` 覆盖 docx / pptx 解析与坏文件 422；`tests/direction.test.ts` 覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts` 覆盖超长材料、空库、跨用户越权与无 token，以及注册登录改密注销、游客模式、超长材料不再被 20000 字上限拦截、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
+共 6 个测试文件 84 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`tests/outline.test.ts`（4 例）覆盖提纲分段与清洗；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（44 例）覆盖空库、跨用户越权与无 token，以及注册登录改密注销、游客模式、超长材料不再被 20000 字上限拦截、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 
@@ -293,11 +295,11 @@ npm test
 
 ## 团队分工
 
-| 成员 | 负责 |
-|---|---|
-| SHIHAN JIE | 前端与交互：脚手架、UI 组件、全部页面、API 客户端 |
-| 【待补】 | 后端与算法：数据模型、认证、接口、SM-2、单测 |
-| 【待补】 | AI 与交付：AI Provider、prompt、集成测试、README、报告 |
+| 成员 | 学号 | 负责 |
+|---|---|---|
+| 揭仕涵 | 832404116 | 后端与算法：数据模型、认证、接口、SM-2、复习方向规则、自动测试与打包交付 |
+| 陈奕闽 | 832404104 | 前端与交互：页面与 UI 组件、API 客户端、界面走查、截图与演示视频 |
+| 杜思翰 | 832404103 | 评估与报告：AI 与导出集成、可用性测试、Final Report 撰写与排版 |
 
 完整分工、里程碑与接口契约见 [`docs/team-plan.md`](docs/team-plan.md)。
 
