@@ -41,7 +41,7 @@ export default function DocumentsScreen() {
   return (
     <Screen>
       <Text style={styles.title}>我的文档</Text>
-      <Text style={styles.subtitle}>提纲和检索结果都存在这里，点开能导出成 .md</Text>
+      <Text style={styles.subtitle}>提纲和检索结果都存在这里，点开能导出 .md、Word、PDF 或纯文本</Text>
       <ErrorText message={error} />
 
       {documents.length === 0 ? (

@@ -139,4 +139,22 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
   upload: <T>(path: string, form: FormData) => uploadRequest<T>(path, form),
+  /** 下载二进制文件（导出 docx/pdf 等）：带 JWT 返回原始 Response，由调用方取 blob */
+  raw: async (path: string): Promise<Response> => {
+    const token = await loadToken();
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      let message = `导出失败（${response.status}）`;
+      try {
+        message = (JSON.parse(text) as { error?: { message?: string } })?.error?.message ?? message;
+      } catch {
+        /* 非 JSON 错误体用默认文案 */
+      }
+      throw new ApiError(response.status, message);
+    }
+    return response;
+  },
 };

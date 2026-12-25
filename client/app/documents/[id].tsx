@@ -3,9 +3,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { exportMarkdown } from '../../lib/doc';
+import { exportDocument } from '../../lib/doc';
+import type { ExportFormat } from '../../lib/doc';
 import type { DocumentDetail } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
+
+const EXPORT_BUTTONS: { format: ExportFormat; label: string }[] = [
+  { format: 'md', label: '导出 .md' },
+  { format: 'docx', label: '导出 Word' },
+  { format: 'pdf', label: '导出 PDF' },
+  { format: 'txt', label: '导出文本' },
+];
 
 export default function DocumentDetailScreen() {
   const router = useRouter();
@@ -13,6 +21,7 @@ export default function DocumentDetailScreen() {
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [practiceBusy, setPracticeBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [subject, setSubject] = useState('');
@@ -71,13 +80,24 @@ export default function DocumentDetailScreen() {
     }
   };
 
-  const exportNow = async () => {
+  const exportNow = async (format: ExportFormat) => {
     if (!doc) return;
+    setExporting(format);
+    setError(null);
+    setNotice(null);
     try {
-      const how = await exportMarkdown(doc.title, doc.content);
-      setNotice(how === 'downloaded' ? '已下载 .md 文件' : '已打开系统分享');
+      const how = await exportDocument(doc, format);
+      setNotice(
+        how === 'downloaded'
+          ? `已下载 .${format} 文件`
+          : format === 'md' || format === 'txt'
+            ? '已打开系统分享'
+            : '手机端暂以纯文本分享，Word / PDF 文件请在网页版导出',
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : '导出失败');
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -142,10 +162,23 @@ export default function DocumentDetailScreen() {
         <Button label="保存科目" variant="ghost" onPress={saveSubject} loading={subjectBusy} style={styles.subjectButton} />
       </View>
 
+      <View style={styles.exportRow}>
+        {EXPORT_BUTTONS.map((item) => (
+          <Button
+            key={item.format}
+            label={item.label}
+            variant="ghost"
+            onPress={() => exportNow(item.format)}
+            loading={exporting === item.format}
+            disabled={exporting !== null}
+            style={styles.exportButton}
+          />
+        ))}
+      </View>
+
       <View style={styles.actionRow}>
-        <Button label="导出 .md" onPress={exportNow} style={{ flex: 1 }} />
         <Button
-          label={confirmDelete ? '确认删除' : '删除'}
+          label={confirmDelete ? '确认删除' : '删除这篇文档'}
           onPress={remove}
           variant="danger"
           loading={busy}
@@ -235,6 +268,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   subjectButton: { height: 40, paddingHorizontal: spacing.lg },
+  exportRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' },
+  exportButton: { flex: 1, minWidth: '22%', height: 42, paddingHorizontal: spacing.sm },
   actionRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   warn: { fontSize: fontSize.caption, color: colors.danger, marginBottom: spacing.md },
   notice: { fontSize: fontSize.caption, color: colors.primary, marginBottom: spacing.md },

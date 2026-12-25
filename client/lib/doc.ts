@@ -1,5 +1,8 @@
 import { Platform, Share } from 'react-native';
+import { api } from './api';
 import type { SearchResult } from './types';
+
+export type ExportFormat = 'md' | 'docx' | 'pdf' | 'txt';
 
 // 提纲与检索结果统一存成 Markdown：App 里能读，导出也是同一种格式
 
@@ -71,6 +74,33 @@ export async function exportMarkdown(title: string, markdown: string): Promise<'
   }
 
   await Share.share({ message: markdown, title: filename });
+  return 'shared';
+}
+
+/** 从后端下载指定格式的导出文件；Web 直接保存到下载目录，真机退到文本分享 */
+export async function exportDocument(
+  doc: { id: string; title: string; content: string },
+  format: ExportFormat,
+): Promise<'downloaded' | 'shared'> {
+  if (Platform.OS === 'web') {
+    const res = await api.raw(`/documents/${doc.id}/export?format=${format}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${sanitize(doc.title)}.${format}`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return 'downloaded';
+  }
+
+  // 真机没装 expo-file-system / expo-sharing，二进制文件走系统分享时退为文本
+  if (format === 'md') return exportMarkdown(doc.title, doc.content);
+  const res = await api.raw(`/documents/${doc.id}/export?format=${format === 'docx' || format === 'pdf' ? 'txt' : format}`);
+  const text = (await res.text()).replace(/^﻿/, '');
+  await Share.share({ message: text, title: `${sanitize(doc.title)}` });
   return 'shared';
 }
 
