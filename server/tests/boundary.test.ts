@@ -571,3 +571,63 @@ describe('长材料不再被 20000 字上限拦截', () => {
     expect(data.deck.cards.length).toBe(3);
   });
 });
+
+describe('多格式导出接口', () => {
+  let exportDocId = '';
+
+  it('先建一篇带中文标题的提纲用于导出', async () => {
+    const res = await post('/documents', tokenA, {
+      title: '移动端导出测试',
+      content: '# 移动端导出测试\n\n## 章节一\n\n- 要点甲\n- 要点乙',
+    });
+    expect(res.status).toBe(201);
+    exportDocId = ((await res.json()) as { document: { id: string } }).document.id;
+  });
+
+  it('md / txt / docx / pdf 四种格式都返回对应类型与可下载文件', async () => {
+    const expected = {
+      md: { mime: 'text/markdown', magic: '# 移动端导出测试' },
+      txt: { mime: 'text/plain', magic: '- 要点甲' },
+      docx: { mime: 'wordprocessingml', magic: 'PK' },
+      pdf: { mime: 'application/pdf', magic: '%PDF-' },
+    } as const;
+    for (const format of ['md', 'txt', 'docx', 'pdf'] as const) {
+      const res = await fetch(`${base}/documents/${exportDocId}/export?format=${format}`, {
+        headers: { authorization: `Bearer ${tokenA}` },
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain(expected[format].mime);
+      const disposition = res.headers.get('content-disposition') ?? '';
+      expect(disposition).toContain('attachment');
+      expect(disposition).toContain(encodeURIComponent(`移动端导出测试.${format}`));
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (format === 'md' || format === 'txt') {
+        expect(buf.toString('utf-8')).toContain(expected[format].magic);
+      } else {
+        expect(buf.subarray(0, expected[format].magic.length).toString('latin1')).toBe(expected[format].magic);
+      }
+    }
+  });
+
+  it('不传 format 默认导出 md；非法 format 返回 400', async () => {
+    const ok = await fetch(`${base}/documents/${exportDocId}/export`, {
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toContain('text/markdown');
+
+    const bad = await fetch(`${base}/documents/${exportDocId}/export?format=csv`, {
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    expect(bad.status).toBe(400);
+  });
+
+  it('他人文档导出返回 404，无 token 返回 401', async () => {
+    const other = await fetch(`${base}/documents/${exportDocId}/export?format=pdf`, {
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    expect(other.status).toBe(404);
+    const anon = await fetch(`${base}/documents/${exportDocId}/export?format=pdf`);
+    expect(anon.status).toBe(401);
+  });
+});

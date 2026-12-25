@@ -5,6 +5,7 @@ import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
 import { generateCards } from '../services/ai/provider';
 import type { CardType } from '../services/ai/types';
+import { EXPORT_FORMAT_META, renderExport } from '../services/export';
 
 export const documentsRouter = Router();
 documentsRouter.use(requireAuth);
@@ -85,6 +86,35 @@ documentsRouter.get(
     });
     if (!document) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', '文档不存在');
     res.json({ document });
+  }),
+);
+
+const exportQuerySchema = z.object({
+  format: z.enum(['md', 'txt', 'docx', 'pdf'], { message: '导出格式只支持 md / txt / docx / pdf' }).default('md'),
+});
+
+// GET /api/documents/:id/export?format=md|txt|docx|pdf —— 导出为下载文件
+documentsRouter.get(
+  '/:id/export',
+  wrap(async (req, res) => {
+    const { format } = exportQuerySchema.parse(req.query);
+    const document = await prisma.document.findFirst({
+      where: { id: req.params.id, userId: currentUserId(req) },
+      select: { title: true, content: true },
+    });
+    if (!document) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', '文档不存在');
+
+    const meta = EXPORT_FORMAT_META[format];
+    const body = await renderExport(document.content, format);
+    const safeTitle = document.title.replace(/[\\/:*?"<>|\r\n]/g, '_').trim().slice(0, 60) || 'document';
+    const filename = `${safeTitle}.${meta.ext}`;
+
+    res.setHeader('Content-Type', meta.mime);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="export.${meta.ext}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    );
+    res.send(body);
   }),
 );
 
