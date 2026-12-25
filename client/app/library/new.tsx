@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, CardBox, ErrorText, Field, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { outlineToMarkdown } from '../../lib/doc';
+import { POINT_TAG_COLORS, outlineToMarkdown, splitPointTag } from '../../lib/doc';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
 interface Outline {
@@ -153,7 +153,7 @@ export default function NewOutlineScreen() {
   const status = photoBusy
     ? '正在读取材料…'
     : busy
-      ? '正在生成材料简介…'
+      ? '正在按考点块生成提纲…'
       : text.trim()
         ? `已读取 ${text.trim().length} 字`
         : '';
@@ -165,7 +165,7 @@ export default function NewOutlineScreen() {
       </Pressable>
 
       <Text style={styles.title}>新建提纲</Text>
-      <Text style={styles.subtitle}>拍课件、选文件（PDF / Word / PPT）或粘贴文字，直接生成材料简介（章节 → 要点）</Text>
+      <Text style={styles.subtitle}>拍课件、选文件（PDF / Word / PPT）或粘贴文字，自动按图解提纲体例整理考点块</Text>
 
       <Field label="标题（可不填，默认取材料第一行）" value={title} onChangeText={setTitle} placeholder="例如：React Hooks 基础" />
       <Field label="科目（用于归档）" value={subject} onChangeText={setSubject} placeholder="例如：CS385 移动应用开发" />
@@ -205,7 +205,7 @@ export default function NewOutlineScreen() {
             style={styles.textArea}
           />
           <Button
-            label={busy ? '正在归纳…' : '生成材料简介'}
+            label={busy ? '正在归纳…' : '生成提纲'}
             onPress={() => generateFrom(text)}
             loading={busy}
             disabled={photoBusy || text.trim().length < 50}
@@ -217,11 +217,19 @@ export default function NewOutlineScreen() {
 
       {outline ? (
         <View style={{ marginTop: spacing.xl }}>
-          <Text style={styles.sectionLabel}>材料简介</Text>
+          <Text style={styles.sectionLabel}>提纲预览</Text>
           <Text style={styles.outlineTitle}>{outline.title}</Text>
           {outline.provider === 'fallback' ? (
-            <Text style={styles.hint}>当前没配模型，这里是按句子顺序抽的要点；配好 key 后会归纳成真正的结构。</Text>
-          ) : null}
+            <Text style={styles.hint}>模型这次没返回结果，暂时退回按句子抽要点；可重试一次。</Text>
+          ) : (
+            <View style={styles.legendRow}>
+              {Object.entries(POINT_TAG_COLORS).map(([tag, color]) => (
+                <Text key={tag} style={[styles.legendTag, { color }]}>
+                  【{tag}】
+                </Text>
+              ))}
+            </View>
+          )}
 
           <Button
             label={saving ? '正在保存…' : '存进我的库'}
@@ -232,13 +240,23 @@ export default function NewOutlineScreen() {
 
           {outline.sections.map((section, index) => (
             <CardBox key={index}>
-              <Text style={styles.heading}>{section.heading}</Text>
-              {section.points.map((point, i) => (
-                <View key={i} style={styles.pointRow}>
-                  <View style={styles.dot} />
-                  <Text style={styles.pointText}>{point}</Text>
-                </View>
-              ))}
+              <Text style={styles.heading}>
+                {index + 1}. {section.heading}
+              </Text>
+              {section.points.map((point, i) => {
+                const { tag, rest } = splitPointTag(point);
+                return (
+                  <View key={i} style={styles.pointRow}>
+                    <View style={styles.dot} />
+                    <Text style={styles.pointText}>
+                      {tag ? (
+                        <Text style={{ color: POINT_TAG_COLORS[tag], fontWeight: '700' }}>【{tag}】 </Text>
+                      ) : null}
+                      {tag ? rest : point}
+                    </Text>
+                  </View>
+                );
+              })}
             </CardBox>
           ))}
         </View>
@@ -270,6 +288,8 @@ const styles = StyleSheet.create({
   pasteToggleText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '600' },
   textArea: { height: 150, textAlignVertical: 'top', paddingTop: spacing.md },
   sectionLabel: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -spacing.sm, marginBottom: spacing.md },
+  legendTag: { fontSize: fontSize.caption, fontWeight: '700', marginRight: spacing.sm },
   outlineTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
   hint: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 18 },
   heading: { fontSize: fontSize.body, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },

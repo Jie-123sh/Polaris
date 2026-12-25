@@ -4,6 +4,21 @@ import type { SearchResult } from './types';
 
 export type ExportFormat = 'md' | 'docx' | 'pdf' | 'txt';
 
+// 与后端 export.ts 同步的五色语义色（来源：《AI 提示词模板 · 图解提纲》）
+export const POINT_TAG_COLORS: Record<string, string> = {
+  术语: '#1D4ED8',
+  要点: '#047857',
+  易错: '#B91C1C',
+  数字: '#5B21B6',
+  考点: '#B45309',
+};
+
+export function splitPointTag(text: string): { tag: string | null; rest: string } {
+  const m = text.match(/^\[(术语|要点|易错|数字|考点)\]\s*/);
+  if (!m) return { tag: null, rest: text };
+  return { tag: m[1]!, rest: text.slice(m[0].length) };
+}
+
 // 提纲与检索结果统一存成 Markdown：App 里能读，导出也是同一种格式
 
 export interface OutlineLike {
@@ -20,6 +35,10 @@ export function outlineToMarkdown(outline: OutlineLike, meta: { deckTitle?: stri
   lines.push(`> ${meta.deckTitle ? `来源卡组：${meta.deckTitle} · ` : ''}生成时间：${stamp}`);
   if (outline.provider === 'fallback') {
     lines.push('> 生成方式：规则归纳（未配置模型）');
+  }
+  const hasTag = outline.sections.some((s) => s.points.some((p) => splitPointTag(p).tag !== null));
+  if (hasTag) {
+    lines.push('> 标签颜色：蓝=术语 · 绿=要点 · 红=易错 · 紫=数字 · 橙=考点');
   }
   lines.push('');
 

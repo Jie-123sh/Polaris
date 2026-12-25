@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { exportDocument } from '../../lib/doc';
+import { POINT_TAG_COLORS, exportDocument, splitPointTag } from '../../lib/doc';
 import type { ExportFormat } from '../../lib/doc';
 import type { DocumentDetail } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
@@ -232,10 +232,16 @@ function renderMarkdown(markdown: string) {
       );
     }
     if (text.startsWith('- ')) {
+      const { tag, rest } = splitPointTag(text.slice(2));
       return (
         <View key={key} style={styles.bulletRow}>
           <View style={styles.dot} />
-          <Text style={styles.bulletText}>{text.slice(2)}</Text>
+          <Text style={styles.bulletText}>
+            {tag ? (
+              <Text style={{ color: POINT_TAG_COLORS[tag], fontWeight: '700' }}>【{tag}】 </Text>
+            ) : null}
+            {tag ? rest : text.slice(2)}
+          </Text>
         </View>
       );
     }
