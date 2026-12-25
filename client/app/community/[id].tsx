@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Empty, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
+import { splitSpoilerBody } from '../../lib/shareCard';
 import type { QuestionDetail } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
@@ -14,6 +15,7 @@ export default function QuestionDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [showSpoiler, setShowSpoiler] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -85,7 +87,22 @@ export default function QuestionDetailScreen() {
           </Text>
         </View>
         <Text style={styles.title}>{data.title}</Text>
-        <Text style={styles.body}>{data.body}</Text>
+        <Text style={styles.body}>{splitSpoilerBody(data.body).main}</Text>
+        {splitSpoilerBody(data.body).spoiler ? (
+          <View style={styles.spoilerBox}>
+            <Pressable
+              onPress={() => setShowSpoiler((v) => !v)}
+              style={({ pressed }) => [styles.spoilerBtn, pressed && { opacity: 0.75 }]}
+            >
+              <Text style={styles.spoilerBtnText}>
+                {showSpoiler ? '收起参考答案' : '参考答案（点击展开 · 剧透提醒）'}
+              </Text>
+            </Pressable>
+            {showSpoiler ? (
+              <Text style={styles.spoilerBody}>{splitSpoilerBody(data.body).spoiler}</Text>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       <ErrorText message={error} />
@@ -149,6 +166,23 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11, color: colors.textMuted },
   title: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, lineHeight: 24 },
   body: { marginTop: spacing.sm, fontSize: fontSize.body, color: colors.text, lineHeight: 22 },
+  spoilerBox: {
+    marginTop: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+    overflow: 'hidden',
+  },
+  spoilerBtn: { padding: spacing.md, alignItems: 'center' },
+  spoilerBtnText: { fontSize: fontSize.caption, fontWeight: '700', color: colors.primary },
+  spoilerBody: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+    fontSize: fontSize.body,
+    color: colors.text,
+    lineHeight: 22,
+  },
   sectionTitle: {
     marginTop: spacing.lg,
     marginBottom: spacing.md,

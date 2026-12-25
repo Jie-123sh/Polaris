@@ -1,17 +1,17 @@
 import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { api } from '../../lib/api';
+import type { User } from '../../lib/types';
 import { Button, ErrorText, Field, PageTitle, Screen } from '../../components/ui';
-import { useAuth } from '../../lib/auth';
-import { colors, fontSize, spacing } from '../../theme';
+import { colors, fontSize, radius, spacing } from '../../theme';
 
 export default function RegisterScreen() {
-  const { signUp } = useAuth();
   const router = useRouter();
-  const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [assignedAccount, setAssignedAccount] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -31,8 +31,12 @@ export default function RegisterScreen() {
     setBusy(true);
     setError(null);
     try {
-      await signUp(email.trim().toLowerCase(), password, nickname.trim() || email.split('@')[0] || '同学');
-      router.replace('/');
+      // 只创建账号，不自动写入登录态：避免 AuthGate 立刻把已登录用户弹回首页而看不到账号
+      const result = await api.post<{ user: User }>('/auth/register', {
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      setAssignedAccount(result.user.account ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : '注册失败');
     } finally {
@@ -40,13 +44,47 @@ export default function RegisterScreen() {
     }
   };
 
+  // 注册完成页：明确展示分配到的数字账号，用户确认后点按钮去登录页用账号登录
+  if (assignedAccount) {
+    return (
+      <Screen>
+        <PageTitle title="注册成功，请记好你的账号" subtitle="登录不使用邮箱，下次用下面这串数字账号登录" />
+
+        <View style={styles.accountCard}>
+          <Text style={styles.accountLabel}>你的专属账号（8 位数字）</Text>
+          <Text style={styles.accountNumber} selectable>
+            {assignedAccount}
+          </Text>
+          <Text style={styles.accountTip}>
+            点选上方数字可复制；登录后点头像进「个人信息」也能随时查看
+          </Text>
+        </View>
+
+        <View style={styles.howtoCard}>
+          <Text style={styles.howtoTitle}>下次怎么登录</Text>
+          <Text style={styles.howtoLine}>账号：{assignedAccount}</Text>
+          <Text style={styles.howtoLine}>密码：你刚才设置的密码</Text>
+        </View>
+
+        <Button
+          label="记住了，去用账号登录"
+          onPress={() =>
+            router.replace({
+              pathname: '/login',
+              params: { account: assignedAccount },
+            })
+          }
+        />
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <PageTitle title="创建账号" subtitle="注册后就能建卡组、练题、看错题本" />
+      <PageTitle title="创建账号" subtitle="只需邮箱和密码，系统会分配一个专属数字账号供以后登录" />
 
       <ErrorText message={error} />
 
-      <Field label="昵称" value={nickname} onChangeText={setNickname} placeholder="怎么称呼你" maxLength={24} />
       <Field
         label="邮箱"
         value={email}
@@ -54,11 +92,12 @@ export default function RegisterScreen() {
         placeholder="you@mumail.ie"
         autoCapitalize="none"
         keyboardType="email-address"
+        autoComplete="email"
       />
       <Field label="密码" value={password} onChangeText={setPassword} placeholder="至少 8 位" secureTextEntry />
       <Field label="确认密码" value={confirm} onChangeText={setConfirm} placeholder="再输一次" secureTextEntry />
 
-      <Button label="注册并登录" onPress={submit} loading={busy} style={{ marginTop: spacing.sm }} />
+      <Button label="注册并分配账号" onPress={submit} loading={busy} style={{ marginTop: spacing.sm }} />
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>已经有账号？</Text>
@@ -71,6 +110,34 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  accountCard: {
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.xxl,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  accountLabel: { fontSize: fontSize.body, color: colors.textMuted },
+  accountNumber: {
+    marginTop: spacing.sm,
+    fontSize: 38,
+    fontWeight: '800',
+    letterSpacing: 2,
+    color: colors.primary,
+  },
+  accountTip: { marginTop: spacing.md, fontSize: fontSize.caption, color: colors.textMuted, textAlign: 'center' },
+  howtoCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.xl,
+    gap: spacing.xs,
+  },
+  howtoTitle: { fontSize: fontSize.caption, fontWeight: '700', color: colors.textMuted, marginBottom: 2 },
+  howtoLine: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl, gap: spacing.xs },
   footerText: { color: colors.textMuted, fontSize: fontSize.body },
   link: { color: colors.primary, fontSize: fontSize.body, fontWeight: '600' },

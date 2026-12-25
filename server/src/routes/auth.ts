@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -8,13 +8,55 @@ import { ApiError, wrap } from '../middleware/error';
 
 export const authRouter = Router();
 
+const GUEST_EMAIL_SUFFIX = '@guest.polaris.local';
+
+type UserRow = {
+  id: string;
+  account: string | null;
+  email: string;
+  nickname: string;
+  createdAt: Date;
+};
+
+/** 生成未占用的 8 位数字账号（1 亿个号段内随机，首 digit 不为 0） */
+async function allocateAccount(): Promise<string> {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const candidate = String(randomInt(10_000_000, 100_000_000));
+    const taken = await prisma.user.findFirst({ where: { account: candidate }, select: { id: true } });
+    if (!taken) return candidate;
+  }
+  throw new ApiError(500, 'ACCOUNT_ALLOCATE_FAILED', '账号分配繁忙，请稍后再试');
+}
+
+/** 老用户或并发场景下保证拿到一个已持久化的数字账号 */
+async function ensureAccount(user: UserRow): Promise<UserRow> {
+  if (user.account) return user;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const account = await allocateAccount();
+    try {
+      return await prisma.user.update({ where: { id: user.id }, data: { account } });
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'P2002') throw err;
+    }
+  }
+  return (await prisma.user.findUniqueOrThrow({ where: { id: user.id } })) as UserRow;
+}
+
 const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email('邮箱格式不正确'),
   password: z.string().min(8, '密码至少 8 位').max(64, '密码太长'),
   nickname: z.string().trim().min(1).max(24).optional(),
 });
 
-const loginSchema = registerSchema.omit({ nickname: true });
+// 登录支持数字账号（account / identifier）以及兼容旧邮箱（email）
+const loginSchema = z
+  .object({
+    account: z.string().trim().max(64).optional(),
+    identifier: z.string().trim().max(64).optional(),
+    email: z.string().trim().toLowerCase().max(64).optional(),
+    password: z.string().min(8, '密码至少 8 位').max(64, '密码太长'),
+  })
+  .refine((v) => Boolean(v.account || v.identifier || v.email), { message: '请输入账号', path: ['account'] });
 
 authRouter.post(
   '/register',
@@ -24,13 +66,23 @@ authRouter.post(
     const exists = await prisma.user.findUnique({ where: { email: input.email } });
     if (exists) throw new ApiError(409, 'EMAIL_TAKEN', '该邮箱已注册，请直接登录');
 
-    const user = await prisma.user.create({
-      data: {
-        email: input.email,
-        passwordHash: await bcrypt.hash(input.password, 10),
-        nickname: input.nickname ?? input.email.split('@')[0] ?? '同学',
-      },
-    });
+    const passwordHash = await bcrypt.hash(input.password, 10);
+    const nickname = input.nickname ?? input.email.split('@')[0] ?? '同学';
+    let user: UserRow | null = null;
+    for (let attempt = 0; attempt < 10 && !user; attempt++) {
+      const account = await allocateAccount();
+      try {
+        user = await prisma.user.create({
+          data: { account, email: input.email, passwordHash, nickname },
+        });
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'P2002') throw err;
+        const target = String((err as { meta?: { target?: unknown } }).meta?.target ?? '');
+        if (target.includes('email')) throw new ApiError(409, 'EMAIL_TAKEN', '该邮箱已注册，请直接登录');
+        // account 撞号则下一轮重抽
+      }
+    }
+    if (!user) throw new ApiError(500, 'ACCOUNT_ALLOCATE_FAILED', '账号分配失败，请重试');
 
     res.status(201).json({ token: signToken(user.id), user: publicUser(user) });
   }),
@@ -40,14 +92,25 @@ authRouter.post(
   '/login',
   wrap(async (req, res) => {
     const input = loginSchema.parse(req.body);
+    const raw = (input.account ?? input.identifier ?? input.email ?? '').trim();
+    const lowered = raw.toLowerCase();
 
-    const user = await prisma.user.findUnique({ where: { email: input.email } });
-    // 邮箱不存在和密码错误返回同一句，避免暴露账号是否存在
+    // 纯数字按数字账号查；含 @ 或查不到数字账号时按邮箱兜底兼容旧账号
+    let user = lowered.includes('@')
+      ? await prisma.user.findUnique({ where: { email: lowered } })
+      : raw
+        ? await prisma.user.findUnique({ where: { account: raw } })
+        : null;
+    if (!user && !lowered.includes('@') && raw) {
+      user = await prisma.user.findUnique({ where: { email: lowered } });
+    }
+    // 账号不存在和密码错误返回同一句，避免暴露账号是否存在
     if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
-      throw new ApiError(401, 'INVALID_CREDENTIALS', '邮箱或密码不正确');
+      throw new ApiError(401, 'INVALID_CREDENTIALS', '账号或密码不正确');
     }
 
-    res.json({ token: signToken(user.id), user: publicUser(user) });
+    const ready = await ensureAccount(user);
+    res.json({ token: signToken(ready.id), user: publicUser(ready) });
   }),
 );
 
@@ -55,21 +118,22 @@ authRouter.get(
   '/me',
   requireAuth,
   wrap(async (req, res) => {
-    const user = await prisma.user.findUnique({ where: { id: currentUserId(req) } });
-    if (!user) throw new ApiError(401, 'USER_NOT_FOUND', '账号不存在');
+    const found = await prisma.user.findUnique({ where: { id: currentUserId(req) } });
+    if (!found) throw new ApiError(401, 'USER_NOT_FOUND', '账号不存在');
+    const user = await ensureAccount(found);
     res.json({ user: publicUser(user) });
   }),
 );
-
-const GUEST_EMAIL_SUFFIX = '@guest.polaris.local';
 
 // POST /api/auth/guest —— 游客模式：现建一个一次性账号发 token，退出时由客户端调注销接口清掉
 authRouter.post(
   '/guest',
   wrap(async (_req, res) => {
     const suffix = String(randomBytes(2).readUInt16BE(0) % 10000).padStart(4, '0');
+    const account = await allocateAccount();
     const user = await prisma.user.create({
       data: {
+        account,
         email: `guest-${randomBytes(4).toString('hex')}${GUEST_EMAIL_SUFFIX}`,
         // 游客不知道密码也登不回来，随机占位即可
         passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
@@ -80,9 +144,10 @@ authRouter.post(
   }),
 );
 
-function publicUser(user: { id: string; email: string; nickname: string; createdAt: Date }) {
+function publicUser(user: UserRow) {
   return {
     id: user.id,
+    account: user.account,
     email: user.email,
     nickname: user.nickname,
     createdAt: user.createdAt,

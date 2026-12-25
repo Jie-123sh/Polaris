@@ -5,6 +5,7 @@ import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
 import { generateCards } from '../services/ai/provider';
 import type { CardType, DraftCard } from '../services/ai/types';
+import { parseStringArray } from '../services/learner/kc';
 
 export const decksRouter = Router();
 decksRouter.use(requireAuth);
@@ -91,7 +92,7 @@ decksRouter.post(
   }),
 );
 
-// GET /api/decks/:id
+// GET /api/decks/:id?kpId=xxx —— 支持按知识点过滤卡片（不传 kpId 返回整副卡组，原行为不变）
 decksRouter.get(
   '/:id',
   wrap(async (req, res) => {
@@ -101,7 +102,12 @@ decksRouter.get(
     });
     if (!deck) throw new ApiError(404, 'DECK_NOT_FOUND', '卡组不存在或无权访问');
 
-    res.json({ deck: deckToJson(deck, deck.cards.map(cardToJson)) });
+    const kpId = typeof req.query.kpId === 'string' && req.query.kpId.length > 0 ? req.query.kpId : null;
+    const filtered = kpId
+      ? deck.cards.filter((card) => parseStringArray(card.kpIds).includes(kpId))
+      : deck.cards;
+
+    res.json({ deck: deckToJson(deck, filtered.map(cardToJson)) });
   }),
 );
 
@@ -174,6 +180,7 @@ export function cardToJson(card: {
   intervalDays: number;
   repetitions: number;
   easiness: number;
+  kpIds?: string;
 }) {
   return {
     id: card.id,
@@ -186,6 +193,7 @@ export function cardToJson(card: {
     intervalDays: card.intervalDays,
     repetitions: card.repetitions,
     easiness: card.easiness,
+    kpIds: parseStringArray(card.kpIds),
   };
 }
 

@@ -689,3 +689,428 @@ describe('搜索与提问接口', () => {
     expect(anon.status).toBe(401);
   });
 });
+
+describe('学习者画像与专属复习计划（知识点抽取 → BKT 打分 → 计划排程）', () => {
+  let tokenL = '';
+  let docId = '';
+  let deckId = '';
+  let trackedCardId = '';
+  let trackedKpId = '';
+
+  interface PlanItemJson {
+    id: string;
+    knowledgePointId: string;
+    type: string;
+    estMinutes: number;
+    documentId: string;
+    deckId: string | null;
+  }
+
+  beforeAll(async () => {
+    tokenL = await registerUser(base, 'learner@polaris.test', '画像测试生');
+    const docRes = await post('/documents', tokenL, {
+      title: 'React 进阶知识点',
+      subject: 'React Native',
+      content: [
+        '## 依赖数组',
+        '- useEffect 的依赖数组决定副作用重新执行的时机。',
+        '- 闭包捕获当次渲染的变量与状态。',
+        '- 依赖数组为空时副作用只在首次挂载运行一次。',
+        '## 受控组件',
+        '- 受控组件由 state 保存 value，并通过 onChange 回写新值。',
+        '- 非受控组件自己维护内部状态，通过 ref 读取输入值。',
+        '## 状态提升',
+        '- 状态提升把多个子组件共享的状态放到最近公共父组件中管理。',
+        '- 子组件通过回调函数把变更通知给父组件更新 state。',
+      ].join('\n'),
+    });
+    expect(docRes.status).toBe(201);
+    docId = ((await docRes.json()) as { document: { id: string } }).document.id;
+
+    const prac = await post(`/documents/${docId}/practice`, tokenL, { count: 9 });
+    expect([200, 201]).toContain(prac.status);
+    deckId = ((await prac.json()) as { deckId: string }).deckId;
+  });
+
+  it('TC-L01 从提纲出题后自动抽取知识点并给每张卡打上 kpIds', async () => {
+    const res = await fetch(`${base}/decks/${deckId}`, { headers: headers(tokenL) });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { deck: { cards: { id: string; kpIds: string[]; answer: string }[] } };
+    expect(body.deck.cards.length).toBeGreaterThanOrEqual(3);
+    for (const card of body.deck.cards) expect(card.kpIds.length).toBeGreaterThanOrEqual(1);
+    trackedCardId = body.deck.cards[0]!.id;
+    trackedKpId = body.deck.cards[0]!.kpIds[0]!;
+
+    const kpCount = await prisma.knowledgePoint.count({ where: { documentId: docId } });
+    expect(kpCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('TC-L02 冷启动未答题也能按知识点生成摸底计划，且每天不超分钟预算', async () => {
+    const res = await fetch(`${base}/plan?refresh=true&dailyMinutes=30&days=5`, {
+      headers: headers(tokenL),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      plan: { id: string; days: number };
+      days: { totalMinutes: number; items: PlanItemJson[] }[];
+    };
+    expect(body.plan.days).toBe(5);
+    expect(body.days.length).toBe(5);
+    for (const day of body.days) expect(day.totalMinutes).toBeLessThanOrEqual(30);
+    const allItems = body.days.flatMap((d) => d.items);
+    expect(allItems.some((it) => it.type === 'diagnose')).toBe(true);
+  });
+
+  it('TC-L03 POST /plan/generate 按参数重算并校验非法参数返回 400', async () => {
+    const ok = await post('/plan/generate', tokenL, { dailyMinutes: 20, days: 3 });
+    expect(ok.status).toBe(201);
+    const body = (await ok.json()) as {
+      plan: { id: string; dailyMinutes: number; days: number };
+      days: { totalMinutes: number }[];
+    };
+    expect(body.plan.dailyMinutes).toBe(20);
+    expect(body.plan.days).toBe(3);
+    for (const day of body.days) expect(day.totalMinutes).toBeLessThanOrEqual(20);
+
+    const bad = await post('/plan/generate', tokenL, { dailyMinutes: 5, days: 3 });
+    expect(bad.status).toBe(400);
+  });
+
+  it('TC-L04 答错后后端在交卷事务内下调 BKT 掌握概率、记错因，并出现在学习画像里', async () => {
+    const beforeRow = await prisma.kpMastery.findUnique({
+      where: { userId_knowledgePointId: { userId: (await prisma.user.findUnique({ where: { email: 'learner@polaris.test' } }))!.id, knowledgePointId: trackedKpId } },
+    });
+    expect(beforeRow).toBeNull(); // 前面只摸底计划，还没交过卷，无作答记录
+
+    const res = await post('/attempts', tokenL, {
+      deckId,
+      answers: [{ cardId: trackedCardId, given: '完全错误的答案zzzz' }],
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      kpUpdates: { kpId: string; before: number; after: number; masteryScore: number; level: string }[];
+    };
+    const upd = body.kpUpdates.find((u) => u.kpId === trackedKpId)!;
+    expect(upd).toBeDefined();
+    expect(upd.after).toBeLessThan(upd.before);
+    expect(upd.level).toBe('weak');
+
+    const answerRow = await prisma.answer.findFirst({
+      where: { cardId: trackedCardId, isCorrect: false },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(answerRow?.errorType).toBe('concept_gap');
+
+    const focus = await fetch(`${base}/library/focus`, { headers: headers(tokenL) });
+    const focusBody = (await focus.json()) as {
+      profile: { kpCount: number; distribution: { weak: number; untested: number } };
+    };
+    expect(focusBody.profile.kpCount).toBeGreaterThanOrEqual(3);
+    expect(focusBody.profile.distribution.weak).toBeGreaterThanOrEqual(1);
+  });
+
+  it('TC-L05 连续答对同一知识点题目，BKT 概率单调上升且向掌握线靠拢', async () => {
+    const card = await prisma.card.findUniqueOrThrow({ where: { id: trackedCardId } });
+    let prevAfter = 0;
+    let afterFourth = 0;
+    for (let round = 1; round <= 4; round += 1) {
+      const res = await post('/attempts', tokenL, {
+        deckId,
+        answers: [{ cardId: trackedCardId, given: card.answer }],
+      });
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as { kpUpdates: { kpId: string; after: number }[] };
+      const val = body.kpUpdates.find((u) => u.kpId === trackedKpId)!.after;
+      if (round > 1) expect(val).toBeGreaterThan(prevAfter);
+      prevAfter = val;
+      if (round === 4) afterFourth = val;
+    }
+    expect(afterFourth).toBeGreaterThan(0.9);
+  });
+
+  it('TC-L06 已有作答记录的知识点重新生成计划时不再按未摸底 diagnose 处理', async () => {
+    const res = await post('/plan/generate', tokenL, { dailyMinutes: 60, days: 7 });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { days: { items: PlanItemJson[] }[] };
+    const diagKpIds = body.days.flatMap((d) => d.items).filter((it) => it.type === 'diagnose').map((it) => it.knowledgePointId);
+    expect(diagKpIds).not.toContain(trackedKpId);
+  });
+
+  it('TC-L07 GET /decks/:id?kpId= 只返回该知识点的卡；其他用户读不到本人的计划 id', async () => {
+    const allRes = await fetch(`${base}/decks/${deckId}`, { headers: headers(tokenL) });
+    const allBody = (await allRes.json()) as { deck: { cards: { id: string; kpIds: string[] }[] } };
+
+    const oneKpId = allBody.deck.cards[0]!.kpIds[0]!;
+    const filteredRes = await fetch(`${base}/decks/${deckId}?kpId=${encodeURIComponent(oneKpId)}`, {
+      headers: headers(tokenL),
+    });
+    const filteredBody = (await filteredRes.json()) as { deck: { cards: { kpIds: string[] }[] } };
+    expect(filteredBody.deck.cards.length).toBeGreaterThan(0);
+    for (const c of filteredBody.deck.cards) expect(c.kpIds).toContain(oneKpId);
+
+    const planL = await (await fetch(`${base}/plan`, { headers: headers(tokenL) })).json() as { plan: { id: string } };
+    const planB = await (await fetch(`${base}/plan`, { headers: headers(tokenB) })).json() as { plan: { id: string } };
+    expect(planL.plan.id).not.toBe(planB.plan.id);
+  });
+});
+
+describe('数字账号分配与登录（兼容邮箱）', () => {
+  it('AC-01 注册按邮箱分配唯一 8 位数字账号，邮箱不用于展示必填但可登录兼容', async () => {
+    const r1 = await postJson('/auth/register', { email: 'acct1@polaris.test', password: 'password123' });
+    const r2 = await postJson('/auth/register', { email: 'acct2@polaris.test', password: 'password123' });
+    expect(r1.status).toBe(201);
+    expect(r2.status).toBe(201);
+    const u1 = (await r1.json()).user as { id: string; account: string | null };
+    const u2 = (await r2.json()).user as { id: string; account: string | null };
+    expect(u1.account).toMatch(/^\d{8}$/);
+    expect(u2.account).toMatch(/^\d{8}$/);
+    expect(u1.account).not.toBe(u2.account);
+  });
+
+  it('AC-02 用数字账号 + 密码登录 200，错误密码与不存在账号统一 401 文案', async () => {
+    const reg = await postJson('/auth/register', { email: 'acct3@polaris.test', password: 'password123' });
+    const regBody = (await reg.json()) as { user: { id: string; account: string } };
+    const account = regBody.user.account;
+
+    const ok = await postJson('/auth/login', { account, password: 'password123' });
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { user: { id: string } }).user.id).toBe(regBody.user.id);
+
+    const wrong = await postJson('/auth/login', { account, password: 'wrong-pass-1' });
+    const missing = await postJson('/auth/login', { account: '19999999', password: 'password123' });
+    expect(wrong.status).toBe(401);
+    expect(missing.status).toBe(401);
+    const wMsg = ((await wrong.json()) as { error: { message: string } }).error.message;
+    const mMsg = ((await missing.json()) as { error: { message: string } }).error.message;
+    expect(wMsg).toBe(mMsg);
+  });
+
+  it('AC-03 兼容旧调用：传 email 字段或 { account: 邮箱 } 都能登录', async () => {
+    const legacyBody = await postJson('/auth/login', { email: 'alice@polaris.test', password: 'password123' });
+    expect(legacyBody.status).toBe(200);
+    const legacyUser = ((await legacyBody.json()) as { user: { account: string | null } }).user;
+    expect(legacyUser.account).toMatch(/^\d{8}$/);
+
+    const asAccountField = await postJson('/auth/login', {
+      account: 'alice@polaris.test',
+      password: 'password123',
+    });
+    expect(asAccountField.status).toBe(200);
+  });
+
+  it('AC-04 无数字账号的老用户在 /auth/me 或邮箱登录时自动补发并持久化', async () => {
+    const reg = await postJson('/auth/register', { email: 'legacy-old@polaris.test', password: 'password123' });
+    const regData = (await reg.json()) as { token: string; user: { id: string } };
+    await prisma.user.update({ where: { id: regData.user.id }, data: { account: null } });
+
+    const me = await fetch(`${base}/auth/me`, { headers: headers(regData.token) });
+    expect(me.status).toBe(200);
+    const meUser = (await me.json()).user as { account: string };
+    expect(meUser.account).toMatch(/^\d{8}$/);
+
+    // 清掉再用邮箱登录一次，验证登录路径也会补发且两次补发不同或保持不变均可持久化
+    await prisma.user.update({ where: { id: regData.user.id }, data: { account: null } });
+    const login = await postJson('/auth/login', { email: 'legacy-old@polaris.test', password: 'password123' });
+    const loginUser = ((await login.json()) as { user: { account: string } }).user;
+    expect(loginUser.account).toMatch(/^\d{8}$/);
+    const persisted = await prisma.user.findUnique({ where: { id: regData.user.id } });
+    expect(persisted?.account).toBe(loginUser.account);
+  });
+
+  it('AC-05 游客账号同样分配数字 account，游客退出后仍无法登录', async () => {
+    const g = await fetch(`${base}/auth/guest`, { method: 'POST' });
+    expect(g.status).toBe(201);
+    const gData = (await g.json()) as { user: { account: string | null; guest: boolean; email: string } };
+    expect(gData.user.guest).toBe(true);
+    expect(gData.user.account).toMatch(/^\d{8}$/);
+  });
+});
+
+describe('跳过复习题、跳过计划任务与一键分享社区', () => {
+  it('SK-01 复习页跳过把卡片顺延到明天 00:01，不改记忆参数、不新增判分或错题', async () => {
+    const docRes = await post('/documents', tokenA, {
+      title: '跳过复习测试材料',
+      content:
+        '## 闭包概念\n闭包是函数访问外部作用域变量的能力，常用于数据私有化。\n\n## 作用域链\n作用域链按词法嵌套逐层查找变量，内层变量会遮蔽同名外层变量。\n\n## 垃圾回收\n被闭包引用的变量不会被垃圾回收器立即回收，需要注意内存释放。',
+    });
+    const docId = ((await docRes.json()) as { document: { id: string } }).document.id;
+    const pracRes = await post(`/documents/${docId}/practice`, tokenA, { count: 5 });
+    const { deckId } = (await pracRes.json()) as { deckId: string };
+    const card = await prisma.card.findFirstOrThrow({ where: { deckId } });
+    await prisma.card.update({ where: { id: card.id }, data: { dueAt: new Date(Date.now() - 86400_000) } });
+    const answersBefore = await prisma.answer.count({ where: { cardId: card.id } });
+
+    const res = await post('/review/skip', tokenA, { cardId: card.id });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { dueAt: string };
+    const now = new Date();
+    const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 1, 0, 0);
+    expect(new Date(body.dueAt).getTime()).toBe(tomorrowStart.getTime());
+
+    const after = await prisma.card.findUniqueOrThrow({ where: { id: card.id } });
+    expect(after.repetitions).toBe(card.repetitions);
+    expect(after.intervalDays).toBe(card.intervalDays);
+    expect(await prisma.answer.count({ where: { cardId: card.id } })).toBe(answersBefore);
+  });
+
+  it('SK-02 越权跳过他人卡片返回 404，不存在的卡也返回 404', async () => {
+    const mineCard = await prisma.card.findFirstOrThrow({
+      where: { deck: { user: { email: 'alice@polaris.test' } } },
+    });
+    expect((await post('/review/skip', tokenB, { cardId: mineCard.id })).status).toBe(404);
+    expect((await post('/review/skip', tokenA, { cardId: 'not-exist-card' })).status).toBe(404);
+  });
+
+  it('SK-03 计划任务可跳过到明天且他人不能跳我的任务', async () => {
+    const planRes = await fetch(`${base}/plan`, { headers: headers(tokenA) });
+    const planData = (await planRes.json()) as { days: { dayIndex: number; items: { id: string }[] }[] };
+    const todayItemsBefore = planData.days.find((d) => d.dayIndex === 0)?.items ?? [];
+    expect(todayItemsBefore.length).toBeGreaterThan(0);
+    const target = todayItemsBefore[0]!;
+
+    expect((await post(`/plan/items/${target.id}/skip`, tokenB, {})).status).toBe(404);
+
+    const ok = await post(`/plan/items/${target.id}/skip`, tokenA, {});
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { dayIndex: number; plan: { days: { dayIndex: number; items: { id: string }[] }[] } };
+    expect(body.dayIndex).toBe(1);
+    const todayItemsAfter = body.plan.days.find((d) => d.dayIndex === 0)?.items.map((i) => i.id) ?? [];
+    expect(todayItemsAfter).not.toContain(target.id);
+  });
+
+  it('SH-01 分享复习题走社区发帖接口可直接发求助帖并被所有人看到', async () => {
+    const title = '闭包捕获的变量为什么是最新值？';
+    const body = '【复习题分享 · 选择题】\n来自：卡组测试\n\n题目：闭包捕获的是引用还是值？\n\nA. 引用\nB. 值\n\n欢迎留言讨论！';
+    const res = await postJson('/community/questions', { title, body }, tokenA);
+    expect(res.status).toBe(201);
+    const created = ((await res.json()) as { question: { id: string } }).question;
+
+    const list = await fetch(`${base}/community/questions?q=${encodeURIComponent('闭包捕获')}`, { headers: headers(tokenB) });
+    const listBody = (await list.json()) as { questions: { id: string; title: string }[] };
+    expect(listBody.questions.some((q) => q.id === created.id)).toBe(true);
+  });
+
+  it('SK-04 复习跳过可撤销：恢复原到期时间并重新出现在今日复习队列', async () => {
+    const card = await prisma.card.findFirstOrThrow({
+      where: { deck: { user: { email: 'alice@polaris.test' } } },
+    });
+    const origDue = new Date(Date.now() - 3600_000);
+    await prisma.card.update({ where: { id: card.id }, data: { dueAt: origDue } });
+
+    expect((await post('/review/skip', tokenA, { cardId: card.id })).status).toBe(200);
+    let q = (await (await fetch(`${base}/review/queue`, { headers: headers(tokenA) })).json()) as {
+      queue?: { id: string }[];
+      cards?: { id: string }[];
+    };
+    let list = q.queue ?? q.cards ?? [];
+    expect(list.some((c) => c.id === card.id)).toBe(false);
+
+    const undo = await post('/review/skip', tokenA, { cardId: card.id, restoreDueAt: origDue.toISOString() });
+    expect(undo.status).toBe(200);
+    const restored = await prisma.card.findUniqueOrThrow({ where: { id: card.id } });
+    expect(Math.abs(restored.dueAt.getTime() - origDue.getTime())).toBeLessThan(1000);
+    q = (await (await fetch(`${base}/review/queue`, { headers: headers(tokenA) })).json()) as {
+      queue?: { id: string }[];
+      cards?: { id: string }[];
+    };
+    list = q.queue ?? q.cards ?? [];
+    expect(list.some((c) => c.id === card.id)).toBe(true);
+  });
+
+  it('SK-05 练习页跳过题不判分不进错题本但标待补测，拉取计划自动排「优先补测」', async () => {
+    // 取 alice 的一道既有卡（确保关联知识点，并强制清空其知识点掌握分以便进入补测分支）
+    const doc = await prisma.document.findFirstOrThrow({ where: { user: { email: 'alice@polaris.test' } } });
+    const prac = await post(`/documents/${doc.id}/practice`, tokenA, {});
+    expect([200, 201]).toContain(prac.status);
+    const deckId = ((await prac.json()) as { deckId: string }).deckId;
+    const deck = await prisma.deck.findUniqueOrThrow({ where: { id: deckId }, include: { cards: true } });
+    expect(deck.cards.length).toBeGreaterThanOrEqual(2);
+
+    const skipCard = deck.cards[0]!;
+    const answerCard = deck.cards[1]!;
+    const skipKpIds = JSON.parse(skipCard.kpIds || '[]') as string[];
+    expect(skipKpIds.length).toBeGreaterThan(0);
+    await prisma.kpMastery.updateMany({
+      where: { userId: (skipCard as { userId?: string }).userId ?? (await prisma.user.findFirstOrThrow({ where: { email: 'alice@polaris.test' } })).id, knowledgePointId: { in: skipKpIds } },
+      data: { attempts: 2, pMastery: 0.85 },
+    });
+    const answersBefore = await prisma.answer.count({ where: { cardId: skipCard.id } });
+
+    const res = await post('/attempts', tokenA, {
+      deckId,
+      answers: [{ cardId: answerCard.id, given: answerCard.answer, usedExplanation: false }],
+      skippedCardIds: [skipCard.id],
+    });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { attempt: { score: number; total: number }; skippedCount: number };
+    expect(body.attempt.total).toBe(1); // 跳过题不占分母
+    expect(body.skippedCount).toBe(1);
+    expect(await prisma.answer.count({ where: { cardId: skipCard.id } })).toBe(answersBefore);
+    for (const kpId of skipKpIds) {
+      const m = await prisma.kpMastery.findFirst({ where: { knowledgePointId: kpId, skippedCount: { gt: 0 } } });
+      expect(m).not.toBeNull();
+    }
+
+    // 下次拉取计划自动重排「优先补测」并消费掉 skippedCount 标记
+    const planRes = await fetch(`${base}/plan`, { headers: headers(tokenA) });
+    expect(planRes.status).toBe(200);
+    const planBody = (await planRes.json()) as {
+      items?: { title: string }[];
+      days?: { items: { title: string }[] }[];
+    };
+    const allTitles = [
+      ...(planBody.items ?? []).map((i) => i.title),
+      ...(planBody.days ?? []).flatMap((d) => d.items.map((i) => i.title)),
+    ];
+    expect(allTitles.some((t) => t.includes('优先补测'))).toBe(true);
+    const remainingSkips = await prisma.kpMastery.count({ where: { skippedCount: { gt: 0 }, knowledgePointId: { in: skipKpIds } } });
+    expect(remainingSkips).toBe(0);
+  });
+
+  it('SK-06 全部跳过时允许交卷（answers 为空 + skippedCardIds），不生成空答卷但登记补测', async () => {
+    const doc = await prisma.document.findFirstOrThrow({ where: { user: { email: 'alice@polaris.test' } } });
+    const prac = await post(`/documents/${doc.id}/practice`, tokenA, {});
+    const deckId = ((await prac.json()) as { deckId: string }).deckId;
+    const deck = await prisma.deck.findUniqueOrThrow({ where: { id: deckId }, include: { cards: true } });
+    const card = deck.cards[0]!;
+    const attemptsBefore = await prisma.attempt.count();
+
+    const res = await post('/attempts', tokenA, { deckId, answers: [], skippedCardIds: [card.id] });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { attempt: unknown; skippedCount: number };
+    expect(body.attempt).toBeNull();
+    expect(body.skippedCount).toBe(1);
+    expect(await prisma.attempt.count()).toBe(attemptsBefore);
+
+    // 完全没有跳过和作答的空提交仍然拒绝
+    expect((await post('/attempts', tokenA, { deckId, answers: [], skippedCardIds: [] })).status).toBe(400);
+  });
+
+  it('SK-07 最后一天的任务跳过顺延后不静默丢失，仍在计划 days 里可见', async () => {
+    const planRes = await fetch(`${base}/plan?refresh=true`, { headers: headers(tokenA) });
+    expect(planRes.status).toBe(200);
+    const initial = (await planRes.json()) as { days: { dayIndex: number; items: { id: string; dayIndex: number }[] }[] };
+    const lastDayWithItems = [...initial.days].reverse().find((d) => d.items.length > 0)!;
+    // 连续点跳过直到最后一天
+    let targetId = lastDayWithItems.items[0]!.id;
+    for (let guard = 0; guard < 20; guard += 1) {
+      const r = await post(`/plan/items/${targetId}/skip`, tokenA, {});
+      expect(r.status).toBe(200);
+      const b = (await r.json()) as {
+        dayIndex: number;
+        plan: { days: { dayIndex: number; items: { id: string; dayIndex: number }[] }[] };
+      };
+      const stillThere = b.plan.days.some((d) => d.items.some((i) => i.id === targetId));
+      expect(stillThere).toBe(true);
+      if (b.dayIndex >= initial.days.length - 1 && b.dayIndex >= (initial.days.at(-1)?.dayIndex ?? 0)) {
+        // 再点一次越界到 horizonDays，验证依然不丢
+        const extra = await (await post(`/plan/items/${targetId}/skip`, tokenA, {})).json() as {
+          dayIndex: number;
+          plan: { days: { dayIndex: number; items: { id: string }[] }[] };
+        };
+        expect(extra.plan.days.some((d) => d.items.some((i) => i.id === targetId))).toBe(true);
+        break;
+      }
+    }
+  });
+});

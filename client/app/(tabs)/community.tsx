@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Empty, ErrorText, Loading, PageHeader, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
+import { splitSpoilerBody } from '../../lib/shareCard';
 import type { QuestionSummary } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
@@ -115,7 +116,7 @@ export default function CommunityScreen() {
               )}
             </View>
             <Text style={styles.body} numberOfLines={2}>
-              {item.body}
+              {splitSpoilerBody(item.body).main}
             </Text>
             <Text style={styles.meta}>
               {item.mine ? '我' : item.author.nickname} · {item.answerCount} 条回答 · {timeAgo(item.createdAt)}

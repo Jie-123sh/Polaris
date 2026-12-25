@@ -30,6 +30,12 @@ export default function ResultScreen() {
         </Text>
       </View>
 
+      {result.skippedCount ? (
+        <Text style={styles.skipNote}>
+          另有 {result.skippedCount} 题跳过未判分（未计入成绩与错题本），已自动排入复习计划优先补测
+        </Text>
+      ) : null}
+
       <View style={styles.actions}>
         <Button label="再练一次" onPress={() => router.replace(`/quiz/${deckId}`)} style={{ flex: 1 }} />
         <Button
@@ -60,6 +66,15 @@ export default function ResultScreen() {
 }
 
 const styles = StyleSheet.create({
+  skipNote: {
+    marginTop: spacing.md,
+    fontSize: fontSize.caption,
+    color: colors.warning,
+    backgroundColor: colors.warningSoft,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    lineHeight: 19,
+  },
   scoreCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

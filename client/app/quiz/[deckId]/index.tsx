@@ -4,24 +4,30 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput,
 import { Button, ErrorText, Loading, Screen } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { setLastResult } from '../../../lib/lastResult';
+import { shareCardToCommunity } from '../../../lib/shareCard';
 import type { AttemptResult, Deck } from '../../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../../theme';
 
 export default function QuizScreen() {
-  const { deckId } = useLocalSearchParams<{ deckId: string }>();
+  const { deckId, kpId } = useLocalSearchParams<{ deckId: string; kpId?: string }>();
   const router = useRouter();
   const [deck, setDeck] = useState<Deck | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [index, setIndex] = useState(0);
+  const [skippedIds, setSkippedIds] = useState<string[]>([]);
+  const [sharedMap, setSharedMap] = useState<Record<string, string>>({});
+  const [shareBusyId, setShareBusyId] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    const suffix = kpId ? `?kpId=${encodeURIComponent(kpId)}` : '';
     api
-      .get<{ deck: Deck }>(`/decks/${deckId}`)
+      .get<{ deck: Deck }>(`/decks/${deckId}${suffix}`)
       .then((res) => setDeck(res.deck))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : '加载失败'));
-  }, [deckId]);
+  }, [deckId, kpId]);
 
   if (error && !deck) {
     return (
@@ -42,7 +48,7 @@ export default function QuizScreen() {
   if (deck.cards.length === 0) {
     return (
       <Screen>
-        <ErrorText message="这个卡组还没有题目" />
+        <ErrorText message={kpId ? '这个知识点下暂时没有题目，先从提纲出一组题吧' : '这个卡组还没有题目'} />
       </Screen>
     );
   }
@@ -52,14 +58,47 @@ export default function QuizScreen() {
   const isLast = index === total - 1;
   const answered = Object.keys(answers).filter((key) => (answers[key] ?? '').trim().length > 0).length;
 
+  const isSkipped = skippedIds.includes(card.id);
+  const skipCurrent = () => {
+    setSkippedIds((prev) => (prev.includes(card.id) ? prev : [...prev, card.id]));
+    if (!isLast) setIndex(index + 1);
+  };
+  const unskipCurrent = () => {
+    setSkippedIds((prev) => prev.filter((id) => id !== card.id));
+  };
+
+  const shareCurrent = async () => {
+    if (!card) return;
+    setShareBusyId(card.id);
+    setError(null);
+    setShareNotice(null);
+    try {
+      const qid = await shareCardToCommunity(card, `卡组「${deck.title}」`);
+      setSharedMap((prev) => ({ ...prev, [card.id]: qid }));
+      setShareNotice('已一键分享到社区，不带答案方便大家讨论');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '分享失败，请稍后再试');
+    } finally {
+      setShareBusyId(null);
+    }
+  };
+
   const submit = async () => {
+    const toSubmit = deck.cards.filter((c) => !skippedIds.includes(c.id));
     setBusy(true);
     setError(null);
     try {
       const result = await api.post<AttemptResult>('/attempts', {
         deckId: deck.id,
-        answers: deck.cards.map((c) => ({ cardId: c.id, given: answers[c.id] ?? '' })),
+        answers: toSubmit.map((c) => ({ cardId: c.id, given: answers[c.id] ?? '' })),
+        skippedCardIds: skippedIds,
       });
+      if (toSubmit.length === 0) {
+        // 全部跳过：已登记待补测，直接回首页看自动重排的优先补测计划
+        setLastResult(null);
+        router.replace('/');
+        return;
+      }
       setLastResult(result);
       router.replace(`/quiz/${deckId}/result`);
     } catch (e) {
@@ -76,12 +115,27 @@ export default function QuizScreen() {
       </View>
       <Text style={styles.progressLabel}>
         第 {index + 1} / {total} 题 · 已答 {answered} 题
+        {skippedIds.length > 0 ? ` · 已跳过 ${skippedIds.length} 题` : ''}
       </Text>
 
       <ErrorText message={error} />
+      {shareNotice ? (
+        <Text style={styles.notice}>
+          {shareNotice}{' '}
+          <Text
+            style={styles.noticeLink}
+            onPress={() => router.push(`/community/${sharedMap[card.id]}`)}
+          >
+            去社区看看 ›
+          </Text>
+        </Text>
+      ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.type}>{card.type === 'mc' ? '选择题' : '填空题'}</Text>
+        <View style={styles.chipRow}>
+          <Text style={styles.type}>{card.type === 'mc' ? '选择题' : '填空题'}</Text>
+          {isSkipped ? <Text style={styles.skipChip}>已跳过 · 交卷不计本题</Text> : null}
+        </View>
         <Text style={styles.prompt}>{card.prompt}</Text>
 
         {card.type === 'mc' ? (
@@ -114,6 +168,27 @@ export default function QuizScreen() {
         )}
       </View>
 
+      <View style={styles.subActions}>
+        {isSkipped ? (
+          <Button label="取消跳过" variant="ghost" onPress={unskipCurrent} style={{ flex: 1 }} />
+        ) : (
+          <Button label="跳过本题" variant="ghost" onPress={skipCurrent} style={{ flex: 1 }} />
+        )}
+        <Button
+          label={
+            shareBusyId === card.id
+              ? '分享中…'
+              : sharedMap[card.id]
+                ? '已分享 · 再看帖子'
+                : '分享到社区'
+          }
+          variant="ghost"
+          disabled={shareBusyId !== null}
+          onPress={() => (sharedMap[card.id] ? router.push(`/community/${sharedMap[card.id]}`) : shareCurrent())}
+          style={{ flex: 1 }}
+        />
+      </View>
+
       <View style={styles.actions}>
         <Button
           label="上一题"
@@ -123,14 +198,23 @@ export default function QuizScreen() {
           style={{ flex: 1 }}
         />
         {isLast ? (
-          <Button label={busy ? '判分中…' : '交卷'} onPress={submit} loading={busy} style={{ flex: 1 }} />
+          <Button
+            label={busy ? '判分中…' : skippedIds.length === total ? '全部跳过，回首页看补测' : '交卷'}
+            onPress={submit}
+            loading={busy}
+            style={{ flex: 1.3 }}
+          />
         ) : (
           <Button label="下一题" onPress={() => setIndex((i) => Math.min(total - 1, i + 1))} style={{ flex: 1 }} />
         )}
       </View>
 
       <Pressable onPress={submit} disabled={busy} style={styles.skip}>
-        <Text style={styles.skipText}>直接交卷（未答的题按错处理）</Text>
+        <Text style={styles.skipText}>
+          {skippedIds.length > 0
+            ? `交卷（跳过 ${skippedIds.length} 题不计分，将排入复习计划优先补测）`
+            : '直接交卷（未答的题按错处理）'}
+        </Text>
       </Pressable>
     </Screen>
   );
@@ -179,7 +263,21 @@ const styles = StyleSheet.create({
     color: colors.text,
     paddingHorizontal: spacing.xs,
   },
-  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
+  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+  subActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  skipChip: {
+    fontSize: 10,
+    color: colors.warning,
+    backgroundColor: colors.warningSoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    marginBottom: spacing.md,
+  },
+  notice: { marginBottom: spacing.md, fontSize: fontSize.caption, color: colors.success },
+  noticeLink: { color: colors.primary, fontWeight: '700' },
   skip: { marginTop: spacing.lg, alignItems: 'center' },
   skipText: { fontSize: fontSize.caption, color: colors.textMuted, textDecorationLine: 'underline' },
 });

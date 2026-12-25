@@ -4,7 +4,7 @@ import type { AttemptResult } from './types';
 // 这里用一个模块级变量暂存，页面销毁后自然失效
 let lastResult: AttemptResult | null = null;
 
-export function setLastResult(result: AttemptResult): void {
+export function setLastResult(result: AttemptResult | null): void {
   lastResult = result;
 }
 

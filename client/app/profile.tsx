@@ -40,7 +40,12 @@ export default function ProfileScreen() {
           <Text style={styles.bigAvatarText}>{initial}</Text>
         </View>
         <Text style={styles.nickname}>{user?.nickname ?? '同学'}</Text>
-        <Text style={styles.email}>{user?.email ?? ''}</Text>
+        {user?.account ? (
+          <Text style={styles.account} selectable>
+            登录账号：{user.account}
+          </Text>
+        ) : null}
+        {!user?.guest && user?.email ? <Text style={styles.email}>{user.email}</Text> : null}
         {joined ? <Text style={styles.joined}>加入于 {joined}</Text> : null}
         <Pressable style={styles.editButton} onPress={() => router.push('/settings')}>
           <Text style={styles.editText}>修改资料</Text>
@@ -96,6 +101,7 @@ const styles = StyleSheet.create({
   },
   bigAvatarText: { color: '#fff', fontSize: 30, fontWeight: '700' },
   nickname: { marginTop: spacing.md, fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
+  account: { marginTop: spacing.xs, fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
   email: { marginTop: 2, fontSize: fontSize.caption, color: colors.textMuted },
   joined: { marginTop: 2, fontSize: 11, color: colors.textMuted },
   editButton: {

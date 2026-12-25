@@ -10,6 +10,7 @@ import { decksRouter } from './routes/decks';
 import { documentsRouter } from './routes/documents';
 import { libraryRouter } from './routes/library';
 import { outlineRouter } from './routes/outline';
+import { planRouter } from './routes/plan';
 import { reviewRouter } from './routes/review';
 import { searchRouter } from './routes/search';
 import { solveRouter } from './routes/solve';
@@ -38,6 +39,7 @@ export function createApp() {
   app.use('/api/search', searchRouter);
   app.use('/api/documents', documentsRouter);
   app.use('/api/library', libraryRouter);
+  app.use('/api/plan', planRouter);
   app.use('/api/stats', statsRouter);
 
   app.use(notFound);

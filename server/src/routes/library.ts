@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { wrap } from '../middleware/error';
+import { buildLearnerProfile } from '../services/learner/engine';
 
 // 这个 App 的本质是「给每个人算出他今天该复习什么」。
 // 提纲库是素材，练习题是手段，复习方向才是产品本体。
@@ -247,6 +248,8 @@ libraryRouter.get(
           ? items[0].short
           : '库里都很新，挑一篇抽查就行';
 
+    const profile = await buildLearnerProfile(userId);
+
     res.json({
       headline,
       items,
@@ -255,6 +258,7 @@ libraryRouter.get(
         dueCards,
         untested: entries.filter((entry) => entry.attemptCount === 0).length,
       },
+      profile,
     });
   }),
 );

@@ -12,6 +12,7 @@ datasource db {
 
 model User {
   id           String           @id @default(cuid())
+  account      String?          @unique
   email        String           @unique
   passwordHash String
   nickname     String
@@ -52,6 +53,7 @@ model Card {
   repetitions    Int       @default(0) // 连续答对次数
   dueAt          DateTime  @default(now()) // 下次到期时间
   lastReviewedAt DateTime?
+  kpIds          String    @default("[]") // 关联的知识点 id（JSON 数组字符串，与 options 存法一致）
   createdAt      DateTime  @default(now())
   deck           Deck      @relation(fields: [deckId], references: [id], onDelete: Cascade)
   answers        Answer[]
@@ -83,6 +85,7 @@ model Answer {
   cardId    String
   given     String
   isCorrect Boolean
+  errorType String?  // concept_gap 概念缺口 | memory_decay 记忆遗忘 | careless 粗心（答对为 null）
   createdAt DateTime @default(now())
   attempt   Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
@@ -148,8 +151,86 @@ model Document {
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   deck      Deck?    @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  knowledgePoints KnowledgePoint[]
 
   @@index([userId])
   @@index([userId, subject])
   @@index([deckId])
+}
+
+// 知识点（Knowledge Component）：从用户提纲里抽取，是「学习状态画像」的基本单位
+model KnowledgePoint {
+  id             String   @id @default(cuid())
+  documentId     String
+  userId         String // 冗余存一份，按人查询画像/计划不用回连 Document
+  name           String
+  sectionHeading String   @default("") // 对应提纲里的 ## / ### 小节名
+  summary        String   @default("") // 该知识点的要点摘要
+  keywords       String   @default("[]") // 关键词（JSON 数组字符串），用于无 key 时把题目标到知识点
+  prerequisites  String   @default("[]") // 先修知识点 id 列表（JSON 数组字符串）
+  orderIndex     Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  mastery  KpMastery[]
+  planItems PlanItem[]
+
+  @@unique([documentId, name])
+  @@index([userId])
+  @@index([documentId])
+}
+
+// 用户对单个知识点的 BKT 状态（每个「用户 × 知识点」一行）
+model KpMastery {
+  id               String    @id @default(cuid())
+  userId           String
+  knowledgePointId String
+  pMastery         Float     @default(0.25) // BKT 掌握概率 P(L)，0–1
+  attempts         Int       @default(0)
+  correct          Int       @default(0)
+  consecutiveCorrect Int     @default(0)
+  lastErrorType    String?   // 最近一次答错的错因
+  lastPracticedAt  DateTime?
+  nextReviewAt     DateTime? // 知识点级下次复习时间（由 SM-2 排期）
+  skippedCount     Int       @default(0) // 上次重排计划后被跳过的题数（驱动优先补测，不改 BKT 概率）
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  knowledgePoint KnowledgePoint @relation(fields: [knowledgePointId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, knowledgePointId])
+  @@index([userId])
+}
+
+// 一次生成的专属复习计划（未来 N 天，按每天可用分钟数排）
+model StudyPlan {
+  id           String   @id @default(cuid())
+  userId       String
+  dailyMinutes Int
+  horizonDays  Int      @default(7)
+  targetDate   DateTime?
+  createdAt    DateTime @default(now())
+
+  items PlanItem[]
+
+  @@index([userId, createdAt])
+}
+
+model PlanItem {
+  id               String  @id @default(cuid())
+  planId           String
+  knowledgePointId String
+  dayIndex         Int     // 0 = 今天，1 = 明天……
+  type             String  // relearn 重看+专项 | practice 巩固练习 | review 到期复习 | diagnose 摸底测试
+  title            String
+  reason           String
+  estMinutes       Int
+  targetMastery    Float   @default(0.95)
+  sortOrder        Int     @default(0)
+  completed        Boolean @default(false)
+
+  plan           StudyPlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  knowledgePoint KnowledgePoint @relation(fields: [knowledgePointId], references: [id], onDelete: Cascade)
+
+  @@index([planId, dayIndex])
 }

@@ -5,8 +5,7 @@ import type { User } from './types';
 interface AuthValue {
   user: User | null;
   ready: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, nickname: string) => Promise<void>;
+  signIn: (account: string, password: string) => Promise<void>;
   signInAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -44,14 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const result = await api.post<AuthResponse>('/auth/login', { email, password });
-    await saveToken(result.token);
-    setUser(result.user);
-  }, []);
-
-  const signUp = useCallback(async (email: string, password: string, nickname: string) => {
-    const result = await api.post<AuthResponse>('/auth/register', { email, password, nickname });
+  const signIn = useCallback(async (account: string, password: string) => {
+    const result = await api.post<AuthResponse>('/auth/login', { account: account.trim(), password });
     await saveToken(result.token);
     setUser(result.user);
   }, []);
@@ -83,8 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthValue>(
-    () => ({ user, ready, signIn, signUp, signInAsGuest, signOut, refreshUser }),
-    [user, ready, signIn, signUp, signInAsGuest, signOut, refreshUser],
+    () => ({ user, ready, signIn, signInAsGuest, signOut, refreshUser }),
+    [user, ready, signIn, signInAsGuest, signOut, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

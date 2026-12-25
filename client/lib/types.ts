@@ -2,6 +2,7 @@ export type CardType = 'mc' | 'blank';
 
 export interface User {
   id: string;
+  account?: string | null;
   email: string;
   nickname: string;
   createdAt: string;
@@ -86,6 +87,7 @@ export interface AttemptResult {
     finishedAt: string | null;
   };
   items: AttemptItemResult[];
+  skippedCount?: number; // 本次主动跳过未判分的题数
 }
 
 /** 社区问答 */
@@ -221,4 +223,34 @@ export interface FocusPlan {
     dueCards: number;
     untested: number;
   };
+  profile?: LearnerProfile;
+}
+
+/** 知识点级学习状态画像（后端 BKT 评估汇总） */
+export interface LearnerProfile {
+  kpCount: number;
+  overallMastery: number;
+  testedMastery: number | null;
+  distribution: { mastered: number; consolidating: number; weak: number; untested: number };
+  weakKps: { id: string; name: string; masteryScore: number; level: string }[];
+}
+
+export interface PlanTaskItem {
+  id: string;
+  knowledgePointId: string;
+  kpName: string;
+  documentId: string;
+  documentTitle: string;
+  deckId: string | null;
+  type: 'review' | 'relearn' | 'practice' | 'diagnose';
+  typeLabel: string;
+  title: string;
+  reason: string;
+  estMinutes: number;
+}
+
+export interface StudyPlanResponse {
+  plan: { id: string; dailyMinutes: number; days: number };
+  headline: string;
+  days: { dayIndex: number; date: string; totalMinutes: number; items: PlanTaskItem[] }[];
 }

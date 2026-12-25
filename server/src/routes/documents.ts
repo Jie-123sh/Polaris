@@ -6,6 +6,7 @@ import { ApiError, wrap } from '../middleware/error';
 import { generateCards } from '../services/ai/provider';
 import type { CardType } from '../services/ai/types';
 import { EXPORT_FORMAT_META, renderExport } from '../services/export';
+import { ensureKpsForDocument } from '../services/learner/kc';
 
 export const documentsRouter = Router();
 documentsRouter.use(requireAuth);
@@ -30,6 +31,7 @@ const patchSchema = z
 const practiceSchema = z.object({
   count: z.coerce.number().int().min(3, '至少 3 道题').max(20, '一次最多 20 道题').default(10),
   types: z.array(z.enum(['mc', 'blank'])).min(1).default(['mc', 'blank']),
+  kpId: z.string().min(1).optional(),
 });
 
 // GET /api/documents —— 我的文档列表，只带预览不正文
@@ -187,7 +189,13 @@ documentsRouter.post(
       : null;
 
     if (owned && owned._count.cards > 0) {
-      res.json({ deckId: owned.id, created: false, cardCount: owned._count.cards });
+      let kpCount = 0;
+      try {
+        kpCount = (await ensureKpsForDocument(document.id, userId)).length;
+      } catch {
+        // 知识点抽取失败不影响既有卡组练习
+      }
+      res.json({ deckId: owned.id, created: false, cardCount: owned._count.cards, kpCount });
       return;
     }
 
@@ -235,6 +243,7 @@ documentsRouter.post(
       deckId: deck.id,
       created: true,
       cardCount: generated.cards.length,
+      kpCount: (await ensureKpsForDocument(document.id, userId).catch(() => [])).length,
       meta: { provider: generated.provider, durationMs: generated.durationMs },
     });
   }),
