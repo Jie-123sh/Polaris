@@ -326,7 +326,7 @@ npm test
 
 | 交付物 | 文件 | 说明 |
 |---|---|---|
-| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿版；正文按当前代码更新到 13 张表 / 43 端点 / 119 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/` |
+| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿版；正文按当前代码更新到 13 张表 / 43 端点 / 119 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
 | Android APK | [03_Submission/Polaris_Team14_android.apk](03_Submission/Polaris_Team14_android.apk) | arm64-v8a release 构建（debug 签名）；内置后端地址 `http://192.168.1.101:4000/api`，换网络时用 `EXPO_PUBLIC_API_URL` 重新打包 |
 | 演示视频 | [demo.mp4](demo.mp4) | 约 1 分钟，Expo Web 实跑录屏 + 中文字幕 |
 | 界面截图 | [docs/screenshots/](docs/screenshots/) | 首页 / 我的库 / 答题 / 社区，1280×900 |

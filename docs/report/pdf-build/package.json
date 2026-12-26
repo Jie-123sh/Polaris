@@ -1,0 +1,14 @@
+{
+  "name": "polaris-report-build",
+  "private": true,
+  "type": "module",
+  "description": "Builds 03_Submission/CS385_Final_Report_Team14.pdf from docs/report/*.md",
+  "scripts": {
+    "build": "python build_report.py",
+    "render-er": "node render-mermaid.mjs"
+  },
+  "dependencies": {
+    "mermaid": "^13.0.0",
+    "playwright-core": "^1.66.1"
+  }
+}
