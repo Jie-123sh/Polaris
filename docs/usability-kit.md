@@ -135,7 +135,7 @@ Clarity (1–5)：__
 - [ ] 同文件 6.3 / Table 6.4 的 NFR-05 行：按第 7 节规则改 Status 与 Basis，指向 `docs/usability.md` 与 Table 6.2。
 - [ ] `docs/report/00-abstract.md` 末句：把 "usability session … still pending" 改为已完成的结论（完成率 + 是否达标）。
 - [ ] `docs/report/06-evaluation.md` 末尾 "Scope boundaries kept" / 6.4 里引用 6.2 的句子，核对是否还成立。
-- [ ] 重排 PDF：`node build.mjs`（`docs/report/pdf-build/` 或本地 `final_report/`），确认仍是 20–25 页，目录页码自动更新。
+- [ ] 重排 PDF：在 `docs/report/pdf-build/` 下 `npm install` 后执行 `python build_report.py`（依赖与说明见该目录 `README.md`），确认页数并检查目录页码自动更新；当前 36 页，如课程严格限制 20–25 页需先裁减测试明细或数据库逐字段表。
 - [ ] 在 `docs/logs/worklog-2026-12-25.md` 或当日日志加一行：测试日期、人数、完成率。
 
 ---
