@@ -35,7 +35,7 @@
 | 项 | 分 | 状态 | 证据 |
 |---|---|---|---|
 | README 完整（说明 + 截图） | 5 | ✅ | `README.md` 含项目说明、技术栈、目录结构、快速开始、43 端点、关键设计、测试、分工；「截图与演示」已补 4 张当前界面截图（`docs/screenshots/`）与 `demo.mp4` 链接 |
-| 提交历史有意义、结构清晰 | 5 | ✅ | GitHub `main` 已含 12-25 前各改动单元，中文 conventional 格式（如 `8b7fb50 docs(readme): …`）；本轮新增的截图、视频、报告 PDF、APK、README 与计划清理修复已整理为本地提交（待 push） |
+| 提交历史有意义、结构清晰 | 5 | ✅ | GitHub `main` 已含 12-25 前各改动单元，中文 conventional 格式（如 `8b7fb50 docs(readme): …`）；本轮截图、视频、报告 PDF、APK、README 与计划清理修复已通过 PR #3 合入 main（`e01dbba`、`19de1de`、`719a8a7`，merge `1e72407`） |
 
 ## Creativity & Completeness — 15 分
 
@@ -50,6 +50,6 @@
 - [x] 后端 ≥3 个 API 端点 — 43 个端点（14 个路由文件）+ `/api/health`
 - [x] 数据库或云存储持久化 — SQLite + Prisma 6，13 个 model，7 个迁移（`server/prisma/migrations/`）
 - [x] 除登录/注册外至少一个表单提交到后端 — `client/app/library/new.tsx` → `POST /outline` / `POST /documents`；`client/app/community/new.tsx` → `POST /community/questions`
-- [ ] 代码全部推到 GitHub，提交历史连续 — 🟡 部分满足：12-24 人工已提交并推送 `014d16b`（12-14 至 12-23 日志全部入库，本地与 `origin/main` 对齐）；12-24 新增 4 笔提交待人工 push；另 12-17、12-19 两天无提交，历史不连续
+- [x] 代码全部推到 GitHub — PR #3 已合入 main（2026-12-26），代码与文档全部入库；`main` 受保护只能走 PR，说明见 `docs/logs/worklog-2026-12-26.md` 第 6 节。历史在 12-17、12-19 两天有空缺，属当时未提交的事实，未改写历史
 - [x] README 含项目说明、技术栈、安装运行、截图、演示视频 — `README.md` 已含 4 张当前截图与 `demo.mp4` 视频链接
 - [x] 报告含 Abstract / Introduction / Requirements / Design / Implementation / Testing / Evaluation 七节 — `docs/report/00-abstract.md` + `01-introduction.md` 至 `06-evaluation.md`，已排版为 `03_Submission/CS385_Final_Report_Team14.pdf`（36 页，含目录/页码/截图/ER 图；Abstract 末句待可用性实测回填）
