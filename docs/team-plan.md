@@ -5,6 +5,8 @@
 选题：个人提纲库 → 每人复习方向（Polaris）
 版本：v3（2026-12-11）
 
+> 注：本文是 2026-12-11 的分工与计划底稿，§2.2 的缺口与数字已过期；后续完成状态以 `README.md`、`docs/rubric-checklist.md` 和 `docs/logs/worklog-2026-12-26.md` 为准。
+
 ---
 
 ## 1. 一句话定位
@@ -359,13 +361,13 @@
 
 | 交付物 | 负责人 | 状态 |
 |---|---|---|
-| GitHub 仓库（代码 + 提交历史） | 全员 | ✅ 共 48 次提交（至 12-24 日志提交）；其中 12-24 的 4 笔待人工 push，其余已推（至 `014d16b`） |
-| README（说明 + 启动步骤） | 全员 | ✅ 文字完成，⬜ 缺截图与视频链接（B3） |
-| 4 张界面截图 | B | ⬜ |
-| 1-3 分钟演示视频 | B | ⬜ |
-| Final Report PDF（七节，20-25 页） | C | ⬜ |
-| 对比评估（vs Anki / Quizlet） | C | ⬜ |
-| 5 人可用性测试记录 | C | ⬜ |
-| 可安装 APK | A | ⬜ |
-| 项目进度报告（已提交 Moodle） | 全员 | ✅ 中英两版在 `03_Submission/` |
-| `CS385_final_project_team14_...zip` | A 打包，全员交材料 | ⬜ |
+| GitHub 仓库（代码 + 提交历史） | 全员 | ✅ 已推至 `main`（2026-12-26，PR #3–#5，最新 `4b5b24c`） |
+| README（说明 + 启动步骤） | 全员 | ✅ 文字完成，截图、视频与交付物链接已补 |
+| 4 张界面截图 | B | ✅ `docs/screenshots/`（2026-12-26，1280×900） |
+| 1-3 分钟演示视频 | B | ✅ `demo.mp4`（62.8 秒，带中文字幕） |
+| Final Report PDF（七节，20-25 页） | C | ✅ `03_Submission/CS385_Final_Report_Team14.pdf`（36 页；超出 20-25 页目标，内容为最新全量版） |
+| 对比评估（vs Anki / Quizlet） | C | ✅ `docs/evaluation.md` 与报告 6.4（含 BKT/每日计划两行） |
+| 5 人可用性测试记录 | C | ⬜ 待人工执行，`docs/usability-kit.md` 已备好协议与模板 |
+| 可安装 APK | A | ✅ `03_Submission/Polaris_Team14_android.apk`（arm64-v8a release，debug 签名） |
+| 项目进度报告（已提交 Moodle） | 全员 | ✅ 已提交 Moodle（仓库未保留副本） |
+| `CS385_final_project_team14_...zip` | A 打包，全员交材料 | ✅ 本地 `03_Submission/CS385_final_project_team14_MU_832404116_832404104_832404103.zip`（约 49 MB，未入 Git，上传 Moodle 用） |
