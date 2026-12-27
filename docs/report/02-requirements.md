@@ -103,6 +103,6 @@ Delivered in scope: FR-01 to FR-19. The following are deliberately excluded; eac
 ## 写作说明（给组内看，不进报告）
 
 - 核对基线（2026-12-17 01:xx）：`server` 与 `client` 的 `tsc --noEmit` 均通过；`npx vitest run` 3 个文件 33 例全过（`srs` 10、`boundary` 14、`doc` 9），已把 `01-introduction.md` 的「24 automated cases」改成 33。
-- 事实来源：表 2.1 直接抄 `routes/library.ts` 的 `planFor()` 分支（实际 7 条，原「6 条规则」漏了「有卡组但没做过」(75)）；mastery 与 accuracy 的取数来自 `toEntry()`（近 3 轮、每轮百分比取均值，扣 `min(4×due,24)`）；端点/校验上下限逐条对照 `routes/*.ts` 的 zod schema；接口共 37 个路由端点（13 个路由文件）另加 `GET /api/health`。
+- 事实来源：表 2.1 直接抄 `routes/library.ts` 的 `planFor()` 分支（实际 7 条，原「6 条规则」漏了「有卡组但没做过」(75)）；mastery 与 accuracy 的取数来自 `toEntry()`（近 3 轮、每轮百分比取均值，扣 `min(4×due,24)`）；端点/校验上下限逐条对照 `routes/*.ts` 的 zod schema；接口共 37 个路由端点（13 个路由文件）另加 `GET /api/health`（12-17 基线；12-25 加 `/plan` 等后为 43 个端点 / 14 个文件，见 `03-design.md` 与 `README.md`）。
 - NFR-03 的 P95 已于 12-21 实测并写入第 6 节 6.1（16 个非 AI 接口最高 p95 66.7 ms，脚本 `server/scripts/bench.ts`）；仍待人工/待测：NFR-05 的 5 人可用性测试（`docs/usability.md` 未产）、NFR-06 的 Android 真机结果（APK 已于 12-26 打出，真机走查未做）、第 6 节 6.1.3 列出的真机冷启动与 AI 调用耗时。报告定稿时把后三处「待测」换成实测值并附方法。
 - 术语沿用 01：outline、deck、practice round、direction engine、mastery、wrong answer、due、section；勿把 practice round 写成 attempt（attempt 只指数据库表名/接口字段）。
