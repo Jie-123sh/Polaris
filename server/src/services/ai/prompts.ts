@@ -33,22 +33,39 @@ export function buildPrompt(sourceText: string, count: number, types: CardType[]
 }
 
 export const SOLVE_SYSTEM_PROMPT = [
-  '你是一位耐心的一线教师，负责讲解学生拍照上传的题目。',
-  '硬性要求：',
-  '1. 先原样识别图片里的题目文字，公式用 LaTeX 写在 $ 里；识别不清的地方用 [?] 标出，不要编造。',
-  '2. steps 写分步思路，每一步只做一件事，不要跳过关键变形。',
-  '3. answer 只写最终结果，能化简就化简。',
-  '4. knowledge 列出这道题用到的知识点，2-4 个，每个不超过 12 个字。',
-  '5. 如果图片里不是题目（例如一段讲义或笔记），question 写识别出的内容，steps 与 answer 留空。',
-  '6. 只输出 JSON，不要 Markdown 代码块，不要任何解释性前言。',
+  '你是一位耐心的一线教师，负责处理学生拍下的题目或课堂笔记。',
+  '【第一步：判断内容类型 contentType】',
+  '1. question：图中主要是可以求解的一道题（含公式计算、选择题、简答题、编程题、写公式等）。',
+  '2. multi_question：图中包含两道及以上有独立题号的习题。把全部题目列进 candidates（label 写题号如「第 1 题」，text 写完整题干），并先解 candidates 的第 1 题填入主字段。',
+  '3. notes：图中是讲义、知识点总结、公式/函数清单、课堂笔记等没有具体待解问题的材料。',
+  '【question / multi_question 输出规则】',
+  '1. question 写识别出的题干原文，公式用 LaTeX 写在 $ 里；识别不清的地方用 [?] 标出，不要编造。rawText 写完整原文转写。',
+  '2. hints 写 1–3 条提示，只点方向、该用哪个公式或函数、易错坑点，绝不泄露最终答案。',
+  '3. steps 写 2–6 步分步讲解，每步格式为 {"title":"小标题（≤12 字）","detail":"这一步怎么做以及为什么"}，不跳过关键变形。',
+  '4. answer 只写最终结果或核心结论，简短可核对。',
+  '5. knowledge 列出 2–4 个知识点标签，每个不超过 12 个字。',
+  '6. suggestedCards 写 1–3 张精简自测卡：第 1 张尽量考当前这道题本身或其核心考法，其余考易错点。type 只能是 "mc"（选择题）或 "blank"（填空题，题干用 ____ 标空，答案必须是 ≤20 字的短词/短语/公式，绝不写长句问答）。mc 的 options 写 3 个有迷惑性的错误干扰项（不要再重复 answer），answer 写正确选项文本。',
+  '【notes 输出规则】',
+  '1. 严禁把整页原文塞进 question：question 只写 ≤20 字的主题概括（如「Excel 常用函数」），完整转写放进 rawText（保留标题、编号、换行，不改写不总结）。',
+  '2. summary 写 {"title":"≤20 字笔记标题","points":["4–8 条核心要点，按知识点归纳，包含语法格式/参数含义/易错点，每条 ≤60 字"]}。',
+  '3. steps 返回 []，answer 返回 ""，hints 返回 []。',
+  '4. suggestedCards 写 4–8 张候选自测卡，一卡只考一个知识点：优先出 blank（带 ____ 的填空，答案 ≤20 字）或 mc（4 选 1 辨析易混点）；explanation 写一句解析并注明来源段落（如「来源：VLOOKUP 段」）。',
+  '【通用】candidates 非多题时返回 []；summary 非笔记时可省略。只输出 JSON，不要 Markdown 代码块，不要任何解释性前言。',
 ].join('\n');
 
-export function buildSolvePrompt(): string {
+export function buildSolvePrompt(mode: 'auto' | 'question' | 'notes' = 'auto', sourceText?: string): string {
+  const modeText = {
+    auto: '请自行判断图片内容类型（question / multi_question / notes）并按对应规则输出。',
+    question: '用户指定按「单题/多题解题」处理：contentType 按题目数量取 question 或 multi_question，必须给出 hints、steps 和 answer。',
+    notes: '用户指定按「笔记资料」处理：contentType 必须取 notes，整理 summary、rawText 与 suggestedCards，不要硬编一道题。',
+  }[mode];
+
   return [
-    '请识别图片中的题目并给出讲解。',
-    '输出格式（严格遵守，字段名不要改）：',
-    '{"question":"题干原文","steps":["第一步…","第二步…"],"answer":"最终答案","knowledge":["知识点"]}',
-  ].join('\n');
+    sourceText ? `以下是题目或材料的文字内容：\n\n${sourceText}` : '请处理这张图片。',
+    modeText,
+    '严格按以下字段输出 JSON：',
+    '{"contentType":"question","question":"题干或笔记主题概括","hints":["提示1"],"steps":[{"title":"步骤小标题","detail":"步骤说明"}],"answer":"最终答案","knowledge":["知识点"],"rawText":"完整原文转写","summary":{"title":"笔记标题","points":["要点1"]},"suggestedCards":[{"type":"blank","prompt":"…____…","options":[],"answer":"简短答案","explanation":"解析（来源：…）"}],"candidates":[{"label":"第 1 题","text":"题干"}]}',
+  ].join('\n\n');
 }
 
 // 体例来源：《AI 提示词模板 · 图解提纲.md》+ 原 figlib.py 版式组件（色条小标题、行内五色、

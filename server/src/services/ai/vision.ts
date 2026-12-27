@@ -4,45 +4,169 @@ import { z } from 'zod';
 import { env } from '../../env';
 import { ApiError } from '../../middleware/error';
 import { SOLVE_SYSTEM_PROMPT, buildSolvePrompt } from './prompts';
+import { draftCardSchema, sanitizeCard, type DraftCard } from './types';
 
-// 拍照解题：有视觉模型就直接读图并讲解，没有就退回本地 OCR 只取文字
-// 两条路都返回同一结构，前端不用区分
+// 拍照学习：先区分单题 / 多题 / 笔记；视觉模型不可用时走本地 OCR，再用文本模型补讲解
+export type SolveMode = 'auto' | 'question' | 'notes';
+export type SolveContentType = 'question' | 'multi_question' | 'notes';
+
+export interface SolveStep {
+  title: string;
+  detail: string;
+}
 
 export interface SolveResult {
+  contentType: SolveContentType;
   question: string;
-  steps: string[];
+  hints: string[];
+  steps: SolveStep[];
   answer: string;
   knowledge: string[];
-  provider: 'vision' | 'ocr';
+  rawText: string;
+  summary?: { title: string; points: string[] };
+  suggestedCards: DraftCard[];
+  candidates: { label: string; text: string }[];
+  provider: 'vision' | 'ocr' | 'text';
   degraded: boolean;
+  /** true 表示图片文字来自本地 OCR，讲解由文本模型补上 */
+  ocrFallback?: boolean;
   durationMs: number;
 }
 
-const solveSchema = z.object({
-  question: z.string().trim().min(1),
-  steps: z.array(z.string().trim()).default([]),
+const rawSolveSchema = z.object({
+  contentType: z.enum(['question', 'multi_question', 'notes']).default('question'),
+  question: z.string().trim().default(''),
+  hints: z.array(z.string().trim()).default([]),
+  steps: z
+    .array(
+      z.union([
+        z.object({ title: z.string().trim().default(''), detail: z.string().trim().min(1) }),
+        z.string().trim().min(1),
+      ]),
+    )
+    .default([]),
   answer: z.string().trim().default(''),
   knowledge: z.array(z.string().trim()).default([]),
+  rawText: z.string().trim().default(''),
+  summary: z.object({ title: z.string().trim(), points: z.array(z.string().trim().min(1)) }).optional(),
+  suggestedCards: z.array(draftCardSchema).default([]),
+  candidates: z.array(z.object({ label: z.string().trim(), text: z.string().trim().min(1) })).default([]),
 });
 
-export async function analyzeImage(buffer: Buffer, mime: string): Promise<SolveResult> {
+type RawSolve = z.infer<typeof rawSolveSchema>;
+
+/** 填空答案太长会被字符串比对判错，过长填空卡直接丢掉 */
+function cleanSuggestedCards(cards: DraftCard[]): DraftCard[] {
+  const cleaned: DraftCard[] = [];
+  for (const card of cards) {
+    if (card.type === 'blank' && card.answer.trim().length > 40) continue;
+    const ok = sanitizeCard({ ...card, prompt: card.prompt.trim() });
+    if (ok) cleaned.push(ok);
+  }
+  return cleaned.slice(0, 8);
+}
+
+export function normalizeSolve(
+  raw: RawSolve,
+  meta: {
+    provider: SolveResult['provider'];
+    startedAt: number;
+    degraded?: boolean;
+    ocrFallback?: boolean;
+    fallbackText?: string;
+  },
+): SolveResult {
+  let contentType = raw.contentType;
+  if (contentType === 'multi_question' && raw.candidates.length < 2) contentType = 'question';
+
+  const common = {
+    knowledge: raw.knowledge.filter(Boolean).slice(0, 4),
+    suggestedCards: cleanSuggestedCards(raw.suggestedCards),
+    provider: meta.provider,
+    degraded: meta.degraded ?? false,
+    ocrFallback: meta.ocrFallback,
+    durationMs: Date.now() - meta.startedAt,
+  };
+
+  if (contentType === 'notes') {
+    const title = (raw.summary?.title || raw.question || '笔记重点').slice(0, 30);
+    return {
+      ...common,
+      contentType,
+      question: title,
+      hints: [],
+      steps: [],
+      answer: '',
+      rawText: (raw.rawText || meta.fallbackText || raw.question).trim(),
+      summary: { title, points: (raw.summary?.points ?? []).slice(0, 8) },
+      candidates: [],
+    };
+  }
+
+  const steps: SolveStep[] = raw.steps.slice(0, 8).map((step, index) =>
+    typeof step === 'string'
+      ? { title: `第 ${index + 1} 步`, detail: step }
+      : { title: step.title || `第 ${index + 1} 步`, detail: step.detail },
+  );
+
+  return {
+    ...common,
+    contentType,
+    question: raw.question || meta.fallbackText || '未识别到题干',
+    hints: raw.hints.filter(Boolean).slice(0, 3),
+    steps,
+    answer: raw.answer,
+    rawText: (raw.rawText || meta.fallbackText || raw.question).trim(),
+    candidates: contentType === 'multi_question' ? raw.candidates.slice(0, 10) : [],
+  };
+}
+
+export async function analyzeImage(buffer: Buffer, mime: string, mode: SolveMode = 'auto'): Promise<SolveResult> {
   const startedAt = Date.now();
 
   if (env.ai.enabled) {
     try {
-      const parsed = await callVisionModel(buffer, mime);
-      return { ...parsed, provider: 'vision', degraded: false, durationMs: Date.now() - startedAt };
+      const parsed = await callSolveModel({ mode, image: { buffer, mime } });
+      if (!parsed.question && !parsed.rawText) throw new Error('视觉模型未返回有效文字');
+      return normalizeSolve(parsed, { provider: 'vision', startedAt });
     } catch (error) {
-      console.warn('[vision] 视觉模型不可用，改用本地 OCR:', (error as Error).message);
+      console.warn('[vision] 视觉模型不可用，改用本地 OCR + 文本模型:', (error as Error).message);
     }
   }
 
-  const question = (await readTextLocally(buffer)).trim();
-  if (!question) {
+  const ocrText = (await readTextLocally(buffer)).trim();
+  if (!ocrText) {
     throw new ApiError(422, 'OCR_EMPTY', '没从图里读出文字，换一张更清晰的正面照片，或直接把题目贴成文字');
   }
 
-  return { question, steps: [], answer: '', knowledge: [], provider: 'ocr', degraded: true, durationMs: Date.now() - startedAt };
+  // 有文本模型就把 OCR 文字接着送去做提示、分步或笔记拆卡，不再只留一坨原文
+  if (env.ai.enabled) {
+    try {
+      const parsed = await callSolveModel({ mode, sourceText: ocrText });
+      return normalizeSolve(parsed, { provider: 'ocr', startedAt, ocrFallback: true, fallbackText: ocrText });
+    } catch (error) {
+      console.warn('[vision] OCR 后文本讲解也失败，退回纯文字:', (error as Error).message);
+    }
+  }
+
+  const raw = rawSolveSchema.parse({
+    contentType: mode === 'notes' ? 'notes' : 'question',
+    question: mode === 'notes' ? '图片文字转写' : ocrText,
+    rawText: ocrText,
+  });
+  return normalizeSolve(raw, { provider: 'ocr', startedAt, degraded: true, fallbackText: ocrText });
+}
+
+export async function analyzeText(text: string, mode: SolveMode = 'question'): Promise<SolveResult> {
+  if (!env.ai.enabled) {
+    throw new ApiError(503, 'AI_DISABLED', '当前未配置文本模型，无法生成讲解');
+  }
+  const startedAt = Date.now();
+  const parsed = await callSolveModel({ mode, sourceText: text });
+  if (!parsed.question && !parsed.rawText) {
+    throw new ApiError(422, 'SOLVE_EMPTY', '模型没有读懂这段题目，换个说法再试');
+  }
+  return normalizeSolve(parsed, { provider: 'text', startedAt, fallbackText: text });
 }
 
 // 拍讲义/课件只是要把字抄下来，不能走解题那套（会把正文改写成「题干 + 答案」）
@@ -119,10 +243,25 @@ async function callExtractModel(buffer: Buffer, mime: string): Promise<string> {
   }
 }
 
-async function callVisionModel(buffer: Buffer, mime: string): Promise<z.infer<typeof solveSchema>> {  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60_000);
+async function callSolveModel(input: {
+  mode: SolveMode;
+  sourceText?: string;
+  image?: { buffer: Buffer; mime: string };
+}): Promise<RawSolve> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), input.image ? 60_000 : 45_000);
 
   try {
+    const userContent = input.image
+      ? [
+          { type: 'text', text: buildSolvePrompt(input.mode) },
+          {
+            type: 'image_url',
+            image_url: { url: `data:${input.image.mime};base64,${input.image.buffer.toString('base64')}` },
+          },
+        ]
+      : buildSolvePrompt(input.mode, input.sourceText);
+
     const response = await fetch(`${env.ai.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -130,30 +269,24 @@ async function callVisionModel(buffer: Buffer, mime: string): Promise<z.infer<ty
         Authorization: `Bearer ${env.ai.apiKey}`,
       },
       body: JSON.stringify({
-        model: env.ai.visionModel,
+        model: input.image ? env.ai.visionModel : env.ai.model,
         temperature: 0.2,
         messages: [
           { role: 'system', content: SOLVE_SYSTEM_PROMPT },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: buildSolvePrompt() },
-              { type: 'image_url', image_url: { url: `data:${mime};base64,${buffer.toString('base64')}` } },
-            ],
-          },
+          { role: 'user', content: userContent },
         ],
         response_format: { type: 'json_object' },
       }),
       signal: controller.signal,
     });
 
-    if (!response.ok) throw new Error(`视觉模型返回 ${response.status}`);
+    if (!response.ok) throw new Error(`AI 接口返回 ${response.status}`);
 
     const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
     const content = payload.choices?.[0]?.message?.content ?? '';
-    if (!content) throw new Error('视觉模型返回内容为空');
+    if (!content) throw new Error('AI 返回内容为空');
 
-    return solveSchema.parse(JSON.parse(extractJson(content)));
+    return rawSolveSchema.parse(JSON.parse(extractJson(content)));
   } finally {
     clearTimeout(timer);
   }

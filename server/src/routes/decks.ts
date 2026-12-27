@@ -6,18 +6,28 @@ import { ApiError, wrap } from '../middleware/error';
 import { generateCards } from '../services/ai/provider';
 import type { CardType, DraftCard } from '../services/ai/types';
 import { parseStringArray } from '../services/learner/kc';
+import { draftCardSchema, sanitizeCard } from '../services/ai/types';
 
 export const decksRouter = Router();
 decksRouter.use(requireAuth);
 
 const cardTypeSchema = z.enum(['mc', 'blank']);
 
-const createSchema = z.object({
-  title: z.string().trim().min(1, '标题不能为空').max(60, '标题最多 60 字'),
-  sourceText: z.string().trim().min(50, '文本至少 50 个字符，否则出不了题'),
-  count: z.coerce.number().int().min(3, '至少生成 3 道题').max(20, '一次最多 20 道题').default(10),
-  types: z.array(cardTypeSchema).min(1, '至少选一种题型').default(['mc', 'blank']),
-});
+const directCardsSchema = z.array(draftCardSchema).min(1, '至少选一张卡').max(20, '一次最多存 20 张卡');
+
+const createSchema = z
+  .object({
+    title: z.string().trim().min(1, '标题不能为空').max(60, '标题最多 60 字'),
+    sourceText: z.string().trim().max(50_000, '材料过长').default(''),
+    cards: directCardsSchema.optional(),
+    count: z.coerce.number().int().min(3, '至少生成 3 道题').max(20, '一次最多 20 道题').default(10),
+    types: z.array(cardTypeSchema).min(1, '至少选一种题型').default(['mc', 'blank']),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.cards && value.sourceText.length < 50) {
+      ctx.addIssue({ code: 'custom', message: '文本至少 50 个字符，否则出不了题' });
+    }
+  });
 
 const generateSchema = z.object({
   count: z.coerce.number().int().min(1).max(20).default(5),
@@ -55,12 +65,38 @@ decksRouter.get(
   }),
 );
 
-// POST /api/decks —— 粘贴文本 → AI 出题 → 建卡组（一次事务落库）
+function cleanDirectCards(input: z.infer<typeof directCardsSchema>): DraftCard[] {
+  const cards = input
+    .map((card) => sanitizeCard(card))
+    .filter((card): card is DraftCard => card !== null);
+  if (cards.length === 0) throw new ApiError(422, 'CARDS_INVALID', '选中的卡没有合法题目，请检查后重试');
+  return cards;
+}
+
+// POST /api/decks —— 传 cards 直接建卡组存预览卡；传 sourceText 则走 AI 出题（一次事务落库）
 decksRouter.post(
   '/',
   wrap(async (req, res) => {
     const userId = currentUserId(req);
     const input = createSchema.parse(req.body);
+
+    if (input.cards) {
+      const cards = cleanDirectCards(input.cards);
+      const sourceText = input.sourceText || cards.map((c) => `${c.prompt} ${c.answer}`).join('\n');
+      const created = await prisma.deck.create({
+        data: { userId, title: input.title, sourceText },
+      });
+      await prisma.card.createMany({ data: cards.map((card) => toCardRow(card, created.id)) });
+      const deck = await prisma.deck.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { cards: { orderBy: { createdAt: 'asc' } } },
+      });
+      res.status(201).json({
+        deck: deckToJson(deck, deck.cards.map(cardToJson)),
+        meta: { provider: 'direct', durationMs: 0 },
+      });
+      return;
+    }
 
     const generated = await generateCards({
       sourceText: input.sourceText,
@@ -120,6 +156,26 @@ decksRouter.delete(
     });
     if (result.count === 0) throw new ApiError(404, 'DECK_NOT_FOUND', '卡组不存在或无权访问');
     res.status(204).send();
+  }),
+);
+
+// POST /api/decks/:id/cards —— 把拍照页已预览并勾选的卡直接写进指定卡组，不再让 AI 重新出题
+decksRouter.post(
+  '/:id/cards',
+  wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const input = z.object({ cards: directCardsSchema }).parse(req.body);
+    const deck = await prisma.deck.findFirst({ where: { id: req.params.id, userId } });
+    if (!deck) throw new ApiError(404, 'DECK_NOT_FOUND', '卡组不存在或无权访问');
+
+    const cards = cleanDirectCards(input.cards);
+    await prisma.card.createMany({ data: cards.map((card) => toCardRow(card, deck.id)) });
+    const all = await prisma.card.findMany({
+      where: { deckId: deck.id },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    res.status(201).json({ deck: deckToJson(deck, all.map(cardToJson)), added: cards.length });
   }),
 );
 

@@ -1,20 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, CardBox, ErrorText, PageTitle, Screen } from '../components/ui';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, ErrorText, PageTitle, Screen } from '../components/ui';
+import { NotesResult, QuestionResult, type SolveResult } from '../components/SolveResultView';
 import { api } from '../lib/api';
 import { colors, fontSize, radius, spacing } from '../theme';
 
-interface SolveResult {
-  question: string;
-  steps: string[];
-  answer: string;
-  knowledge: string[];
-  provider: 'vision' | 'ocr';
-  degraded: boolean;
-  durationMs: number;
-}
+type SolveMode = 'auto' | 'question' | 'notes';
 
 interface Picked {
   uri: string;
@@ -22,14 +14,28 @@ interface Picked {
   mime: string;
 }
 
+const MODE_OPTIONS: { value: SolveMode; label: string }[] = [
+  { value: 'auto', label: '自动判断' },
+  { value: 'question', label: '按题目讲解' },
+  { value: 'notes', label: '按笔记拆卡' },
+];
+
 export default function SolveScreen() {
-  const router = useRouter();
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [mode, setMode] = useState<SolveMode>('auto');
   const [result, setResult] = useState<SolveResult | null>(null);
   const [question, setQuestion] = useState('');
+  const [version, setVersion] = useState(0);
+  const [candidates, setCandidates] = useState<{ label: string; text: string }[]>([]);
+  const [activeCandidate, setActiveCandidate] = useState('');
+  const [showImageEditor, setShowImageEditor] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [textBusy, setTextBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualText, setManualText] = useState('');
+  const [manualKind, setManualKind] = useState<'question' | 'notes'>('question');
 
   const pick = async (fromCamera: boolean) => {
     setError(null);
@@ -43,8 +49,8 @@ export default function SolveScreen() {
       }
 
       const res = fromCamera
-        ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+        ? await ImagePicker.launchCameraAsync({ quality: 0.85 })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.85 });
 
       if (res.canceled || !res.assets?.[0]) return;
       const asset = res.assets[0];
@@ -55,13 +61,16 @@ export default function SolveScreen() {
       });
       setResult(null);
       setQuestion('');
+      setCandidates([]);
+      setActiveCandidate('');
+      setShowImageEditor(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : '打开相机或相册失败');
     }
   };
 
-  const solve = async () => {
-    if (!picked) return;
+  const solveImage = async () => {
+    if (!picked || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -69,13 +78,13 @@ export default function SolveScreen() {
       if (picked.file) {
         form.append('file', picked.file);
       } else {
-        // 原生端没有 File 对象，用 RN 约定的 { uri, name, type } 结构
         form.append('file', { uri: picked.uri, name: 'photo.jpg', type: picked.mime } as unknown as Blob);
       }
+      form.append('mode', mode);
 
       const res = await api.upload<SolveResult>('/solve', form);
-      setResult(res);
-      setQuestion(res.question);
+      applyResult(res);
+      setShowImageEditor(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : '识别失败');
     } finally {
@@ -83,119 +92,191 @@ export default function SolveScreen() {
     }
   };
 
-  const saveAsDeck = async () => {
-    const text = [
-      question.trim(),
-      result?.steps.length ? `讲解：${result.steps.join(' ')}` : '',
-      result?.answer ? `答案：${result.answer}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-
-    if (text.length < 50) {
-      setError('内容太短，出不了题。补几句话或换一张更完整的题图。');
-      return;
+  const applyResult = (res: SolveResult) => {
+    setResult(res);
+    setQuestion(res.question);
+    setVersion((v) => v + 1);
+    if (res.contentType === 'multi_question' && res.candidates.length > 1) {
+      setCandidates(res.candidates);
+      setActiveCandidate(res.candidates[0]?.label ?? '');
+    } else {
+      setCandidates([]);
+      setActiveCandidate('');
     }
+  };
 
-    setSaving(true);
+  const solveText = async (text: string, overrideMode?: SolveMode): Promise<void> => {
+    if (text.trim().length < 4 || textBusy) return;
+    setTextBusy(true);
     setError(null);
     try {
-      const res = await api.post<{ deck: { id: string } }>('/decks', {
-        title: (question.trim() || '拍照题目').slice(0, 20),
-        sourceText: text,
-        count: 5,
-      });
-      router.push(`/deck/${res.deck.id}`);
+      const chosenMode: SolveMode = overrideMode ?? (mode === 'auto' ? 'question' : mode);
+      const res = await api.post<SolveResult>('/solve/text', { text: text.trim(), mode: chosenMode });
+      setResult(res);
+      setQuestion(res.contentType === 'notes' ? res.question : text.trim());
+      setVersion((v) => v + 1);
+      setShowImageEditor(false);
+      setManualOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '生成卡组失败');
+      setError(e instanceof Error ? e.message : '讲解失败');
     } finally {
-      setSaving(false);
+      setTextBusy(false);
     }
+  };
+
+  const pickCandidate = async (item: { label: string; text: string }) => {
+    if (item.label === activeCandidate && textBusy) return;
+    setActiveCandidate(item.label);
+    await solveText(item.text, 'question');
   };
 
   return (
     <Screen>
-      <PageTitle title="拍一道题" subtitle="识别题干 → 分步讲解 → 顺手存成一张卡" />
+      <PageTitle title="拍照学习" subtitle="拍题目给提示和分步讲解，拍笔记拆成考点与自测卡" />
+
+      <View style={styles.pickRow}>
+        <Button label="拍照" onPress={() => void pick(true)} style={{ flex: 1 }} />
+        <Button label="从相册选" onPress={() => void pick(false)} variant="ghost" style={{ flex: 1 }} />
+      </View>
 
       <ErrorText message={error} />
 
-      <View style={styles.pickRow}>
-        <Button label="拍照" onPress={() => pick(true)} style={{ flex: 1 }} />
-        <Button label="从相册选" onPress={() => pick(false)} variant="ghost" style={{ flex: 1 }} />
+      {picked ? (
+        <View style={styles.captureBox}>
+          {showImageEditor || !result ? (
+            <>
+              <Image source={{ uri: picked.uri }} style={styles.preview} resizeMode="contain" />
+              {result ? (
+                <Pressable onPress={() => setShowImageEditor(false)} style={{ marginTop: spacing.xs, alignSelf: 'flex-end' }}>
+                  <Text style={styles.linkText}>收起原图预览</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : (
+            <Pressable onPress={() => setShowImageEditor(true)} style={styles.thumbBar}>
+              <Image source={{ uri: picked.uri }} style={styles.thumb} resizeMode="cover" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.thumbTitle}>原图已收起</Text>
+                <Text style={styles.mutedSmall}>点击可放大核对或调整模式</Text>
+              </View>
+              <Text style={styles.linkText}>查看原图 ›</Text>
+            </Pressable>
+          )}
+
+          <View style={styles.modeRow}>
+            {MODE_OPTIONS.map((opt) => {
+              const active = mode === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  onPress={() => setMode(opt.value)}
+                  style={[styles.modeChip, active && styles.modeChipActive]}
+                >
+                  <Text style={[styles.modeText, active && styles.modeTextActive]}>{opt.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {result ? (
+            <Button
+              label={busy ? '正在按新模式识别…' : '按当前模式重新识别原图'}
+              onPress={() => void solveImage()}
+              loading={busy}
+              variant="ghost"
+              style={{ marginTop: spacing.sm }}
+            />
+          ) : (
+            <Button
+              label={busy ? '识别并生成讲解…' : mode === 'notes' ? '识别并拆成自测卡' : '识别并讲解'}
+              onPress={() => void solveImage()}
+              loading={busy}
+              style={{ marginTop: spacing.md }}
+            />
+          )}
+          {busy ? <Text style={styles.loadingHint}>正在调用模型读图并生成讲解，图片较大时约需 10–40 秒…</Text> : null}
+        </View>
+      ) : !result ? (
+        <Text style={styles.hint}>单题尽量拍完整（含题干和选项）；一页多题或笔记也可以直接拍，识别后会帮你选。</Text>
+      ) : null}
+
+      <View style={styles.manualWrap}>
+        <Pressable onPress={() => setManualOpen((v) => !v)} hitSlop={8}>
+          <Text style={styles.linkText}>{manualOpen ? '收起文字输入' : '识别不准？直接输入或粘贴文字来讲解 ›'}</Text>
+        </Pressable>
+        {manualOpen ? (
+          <View style={{ marginTop: spacing.sm, gap: spacing.sm, width: '100%' }}>
+            <View style={styles.manualKindRow}>
+              {(
+                [
+                  ['question', '题目讲解'],
+                  ['notes', '笔记拆成自测卡'],
+                ] as const
+              ).map(([value, label]) => (
+                <Pressable
+                  key={value}
+                  onPress={() => setManualKind(value)}
+                  style={[styles.manualKindChip, manualKind === value && styles.manualKindChipActive]}
+                >
+                  <Text style={[styles.modeText, manualKind === value && styles.modeTextActive]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={manualText}
+              onChangeText={setManualText}
+              multiline
+              textAlignVertical="top"
+              placeholder={manualKind === 'notes' ? '粘贴课堂笔记、公式清单等文字（至少 50 字可再转图解提纲）' : '把题目文字粘贴到这里（至少 4 个字）'}
+              placeholderTextColor={colors.textMuted}
+              style={styles.manualInput}
+            />
+            <Button
+              label={manualKind === 'notes' ? '整理重点并拆成自测卡' : '生成提示、分步和答案'}
+              onPress={() => void solveText(manualText, manualKind)}
+              loading={textBusy}
+              disabled={manualText.trim().length < 4}
+            />
+          </View>
+        ) : null}
       </View>
 
-      {picked ? (
-        <>
-          <Image source={{ uri: picked.uri }} style={styles.preview} resizeMode="contain" />
-          <Button
-            label={busy ? '识别中…' : '识别并讲解'}
-            onPress={solve}
-            loading={busy}
-            style={{ marginTop: spacing.md }}
-          />
-        </>
-      ) : (
-        <Text style={styles.hint}>一张图只放一道题，画面平、光线足，识别率最高</Text>
-      )}
+      {result && candidates.length > 1 && result.contentType !== 'notes' ? (
+        <View style={styles.candidateBox}>
+          <Text style={styles.candidateTitle}>这张图里有多道题，点题号切换：</Text>
+          <View style={styles.candidateChips}>
+            {candidates.map((item) => {
+              const active = item.label === activeCandidate;
+              return (
+                <Pressable
+                  key={item.label}
+                  onPress={() => void pickCandidate(item)}
+                  disabled={textBusy}
+                  style={[styles.candidateChip, active && styles.candidateChipActive, textBusy && { opacity: 0.6 }]}
+                >
+                  <Text style={[styles.candidateText, active && styles.candidateTextActive]}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {textBusy ? <Text style={styles.mutedSmall}>正在讲解选中的题目…</Text> : null}
+        </View>
+      ) : null}
 
       {result ? (
-        <View style={{ marginTop: spacing.xl }}>
-          {result.degraded ? (
-            <View style={styles.notice}>
-              <Text style={styles.noticeText}>
-                现在走的是本地 OCR，只认出题干，没有讲解。在 server/.env 里配上能读图的模型（AI_VISION_MODEL）后，这里会给出分步思路和答案。
-              </Text>
-            </View>
-          ) : null}
-
-          <Text style={styles.label}>题干（可直接改）</Text>
-          <TextInput
-            value={question}
-            onChangeText={setQuestion}
-            multiline
-            textAlignVertical="top"
-            style={styles.textarea}
-            placeholder="识别出的题目"
-            placeholderTextColor={colors.textMuted}
-          />
-
-          {result.steps.length > 0 ? (
-            <>
-              <Text style={styles.label}>分步讲解</Text>
-              {result.steps.map((step, index) => (
-                <CardBox key={index}>
-                  <Text style={styles.stepIndex}>第 {index + 1} 步</Text>
-                  <Text style={styles.stepText}>{step}</Text>
-                </CardBox>
-              ))}
-            </>
-          ) : null}
-
-          {result.answer ? (
-            <View style={styles.answerBox}>
-              <Text style={styles.answerLabel}>答案</Text>
-              <Text style={styles.answerText}>{result.answer}</Text>
-            </View>
-          ) : null}
-
-          {result.knowledge.length > 0 ? (
-            <View style={styles.chipRow}>
-              {result.knowledge.map((item) => (
-                <View key={item} style={styles.chip}>
-                  <Text style={styles.chipText}>{item}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
-          <Button
-            label={saving ? '正在生成…' : '存成一张卡'}
-            onPress={saveAsDeck}
-            loading={saving}
-            variant="ghost"
-            style={{ marginTop: spacing.lg }}
-          />
-          <Text style={styles.hint}>把题干和讲解当材料，生成 5 道自测题，几天后回来复习</Text>
+        <View style={styles.resultArea}>
+          {result.contentType === 'notes' ? (
+            <NotesResult key={version} result={result} />
+          ) : (
+            <QuestionResult
+              key={version}
+              result={result}
+              question={question}
+              onQuestionChange={setQuestion}
+              onSolveText={(text) => solveText(text, 'question')}
+              textBusy={textBusy}
+            />
+          )}
         </View>
       ) : null}
     </Screen>
@@ -204,17 +285,60 @@ export default function SolveScreen() {
 
 const styles = StyleSheet.create({
   pickRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
+  captureBox: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
   preview: {
     width: '100%',
     height: 220,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bg,
+  },
+  thumbBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.sm,
+    borderRadius: radius.sm,
+    backgroundColor: colors.bg,
+  },
+  thumb: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.border },
+  thumbTitle: { fontSize: fontSize.caption, color: colors.text, fontWeight: '700' },
+  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  modeChip: {
+    flex: 1,
+    minWidth: 92,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  label: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.sm, marginTop: spacing.md },
-  textarea: {
-    minHeight: 110,
+  modeChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  modeText: { fontSize: fontSize.caption, color: colors.textMuted },
+  modeTextActive: { color: colors.primary, fontWeight: '700' },
+  loadingHint: { marginTop: spacing.sm, fontSize: fontSize.caption, color: colors.textMuted, textAlign: 'center' },
+  hint: { marginTop: spacing.md, fontSize: fontSize.caption, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },
+  manualWrap: { marginTop: spacing.md, alignItems: 'center' },
+  manualKindRow: { flexDirection: 'row', gap: spacing.sm, width: '100%' },
+  manualKindChip: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  manualKindChipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  manualInput: {
+    minHeight: 100,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -224,30 +348,26 @@ const styles = StyleSheet.create({
     color: colors.text,
     lineHeight: 22,
   },
-  stepIndex: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '700', marginBottom: spacing.xs },
-  stepText: { fontSize: fontSize.body, color: colors.text, lineHeight: 22 },
-  answerBox: {
-    backgroundColor: colors.successSoft,
+  linkText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '600' },
+  mutedSmall: { fontSize: fontSize.caption, color: colors.textMuted },
+  candidateBox: {
+    marginTop: spacing.sm,
+    padding: spacing.md,
     borderRadius: radius.md,
-    padding: spacing.lg,
-    marginTop: spacing.md,
+    backgroundColor: colors.primarySoft,
   },
-  answerLabel: { fontSize: fontSize.caption, color: colors.success, fontWeight: '700', marginBottom: spacing.xs },
-  answerText: { fontSize: fontSize.title, color: colors.text, fontWeight: '600', lineHeight: 26 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  chip: {
+  candidateTitle: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '700', marginBottom: spacing.sm },
+  candidateChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.xs },
+  candidateChip: {
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  chipText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '600' },
-  notice: {
-    backgroundColor: colors.warningSoft,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  noticeText: { fontSize: fontSize.caption, color: colors.warning, lineHeight: 18 },
-  hint: { marginTop: spacing.md, fontSize: fontSize.caption, color: colors.textMuted, textAlign: 'center' },
+  candidateChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  candidateText: { fontSize: fontSize.caption, color: colors.text },
+  candidateTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  resultArea: { marginTop: spacing.lg },
 });

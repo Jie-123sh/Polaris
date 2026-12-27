@@ -638,6 +638,57 @@ describe('多格式导出接口', () => {
   });
 });
 
+describe('拍照结果直接存卡与文本讲解接口', () => {
+  it('POST /decks 传 cards 直接建卡组不跑 AI；POST /decks/:id/cards 把选中卡写进已有卡组并做越权隔离', async () => {
+    const created = await post('/decks', tokenA, {
+      title: '拍照自测卡',
+      cards: [{ type: 'blank', prompt: 'IF 函数的第二个参数是____', options: [], answer: '真值', explanation: '条件成立时返回' }],
+    });
+    expect(created.status).toBe(201);
+    const createdBody = (await created.json()) as { deck: { id: string; cardCount: number } };
+    expect(createdBody.deck.cardCount).toBe(1);
+    const deckId = createdBody.deck.id;
+
+    const appended = await post(`/decks/${deckId}/cards`, tokenA, {
+      cards: [
+        { type: 'mc', prompt: 'VLOOKUP 精确匹配应填？', options: ['1', '-1', '2'], answer: '0', explanation: '0 精确' },
+        { type: 'blank', prompt: '条件不成立走 IF 第几参数？', options: [], answer: '第三参数', explanation: '' },
+      ],
+    });
+    expect(appended.status).toBe(201);
+    const appendBody = (await appended.json()) as {
+      added: number;
+      deck: { cardCount: number; cards: { type: string; options: string[] }[] };
+    };
+    expect(appendBody.added).toBe(2);
+    expect(appendBody.deck.cardCount).toBe(3);
+    const mc = appendBody.deck.cards.find((c) => c.type === 'mc');
+    expect(mc?.options).toContain('0');
+    expect(mc?.options.length).toBe(4);
+
+    const stolen = await post(`/decks/${deckId}/cards`, tokenB, {
+      cards: [{ type: 'blank', prompt: '越权测试____', options: [], answer: 'x', explanation: '' }],
+    });
+    expect(stolen.status).toBe(404);
+
+    const empty = await post(`/decks/${deckId}/cards`, tokenA, { cards: [] });
+    expect(empty.status).toBe(400);
+  });
+
+  it('POST /solve/text 未登录 401；测试环境关闭 AI 时返回明确 503 而非伪造讲解', async () => {
+    const anon = await fetch(`${base}/solve/text`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: '1+1=?' }),
+    });
+    expect(anon.status).toBe(401);
+
+    const res = await post('/solve/text', tokenA, { text: '1+1=?', mode: 'question' });
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('AI_DISABLED');
+  });
+});
+
 describe('搜索与提问接口', () => {
   it('TC-S01 纯检索模式同时命中库内提纲文档和卡组，且不搜出他人材料', async () => {
     const alice = await prisma.user.findUniqueOrThrow({ where: { email: 'alice@polaris.test' } });
