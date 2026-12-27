@@ -5,7 +5,7 @@
 选题：个人提纲库 → 每人复习方向（Polaris）
 版本：v3（2026-12-11）
 
-> 注：本文是 2026-12-11 的分工与计划底稿，§2.2 的缺口与数字已过期；后续完成状态以 `README.md`、`docs/rubric-checklist.md` 和 `docs/logs/worklog-2026-12-26.md` 为准。
+> 注：本文是 2026-12-11 的分工与计划底稿；§2.1 的现状数字已于 2026-12-27 按源码同步，§2.2 的缺口、§4–§7 的图与清单（9 张表 / 39 个接口 / 21 个页面）保留 12-11 原样。后续完成状态以 `README.md`、`docs/rubric-checklist.md` 与 `docs/logs/worklog-2026-12-26.md` / `worklog-2026-12-27.md` 为准。
 
 ---
 
@@ -25,11 +25,11 @@
 
 | 模块 | 状态 | 证据 |
 |---|---|---|
-| 数据库 | 9 张表，Prisma 迁移已落库 | `server/prisma/schema.prisma` |
-| 后端 | 39 个 REST 接口，zod 校验，统一错误格式 | `server/src/routes/` 13 个路由文件 |
-| 前端 | 21 个页面，Expo Router 文件路由 | `client/app/` |
+| 数据库 | 13 张表，7 个 Prisma 迁移 | `server/prisma/schema.prisma` |
+| 后端 | 43 个 REST 接口（另 `GET /api/health`），zod 校验，统一错误格式 | `server/src/routes/` 14 个路由文件 |
+| 前端 | 22 个页面（`client/app/` 24 个 tsx 含 2 个 `_layout`），Expo Router 文件路由 | `client/app/` |
 | SM-2 排期 | 纯函数 + 10 个 Vitest 用例 | `server/src/lib/srs.ts` |
-| 自动化测试 | 6 个测试文件 79 例：SM-2、文档解析、复习方向七规则、多格式导出、提纲分段、接口边界 / 主链路 / 权限 | `server/tests/`、`server/src/lib/srs.test.ts` |
+| 自动化测试 | 7 个测试文件 119 例：SM-2、BKT 与计划排程、文档解析、复习方向七条规则、多格式导出、提纲分段、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号 / 跳过与分享 | `server/tests/`、`server/src/lib/srs.test.ts` |
 | AI 层 | OpenAI 兼容调用、vision、提纲、检索，无 key 自动降级 | `server/src/services/ai/` |
 | 复习方向引擎 | 按个人数据排序，输出理由、薄弱点、小节名 | `server/src/routes/library.ts` |
 | 类型检查 | 前后端 `tsc --noEmit` 均 0 报错 | — |

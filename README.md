@@ -286,7 +286,7 @@ AI 返回的 JSON 必须通过 zod 校验，失败重试或降级（抽知识点
 | 平台 | 导出行为 |
 |---|---|
 | Web | 带 token 请求接口拿 Blob + `a[download]`，按所选格式保存文件 |
-| iOS / Android | `.md` 调系统分享面板分享正文；其他格式因未装 `expo-file-system` 退为纯文本分享并提示，Word / PDF 建议在网页版导出 |
+| iOS / Android | 用 `expo-file-system` 带 token 下载对应格式的真实文件（`.md` / `.txt` / `.docx` / `.pdf`）到缓存目录，再调 `expo-sharing` 系统文件分享面板导出/保存，不再退为纯文本消息 |
 
 ### 页面结构
 
@@ -326,7 +326,7 @@ npm test
 
 | 交付物 | 文件 | 说明 |
 |---|---|---|
-| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿版；正文按当前代码更新到 13 张表 / 43 端点 / 119 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
+| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿，27 December 2026 按源码重算组件行数并修正测试节截图表述后重排（36 页）；正文对应 13 张表 / 43 端点 / 119 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
 | Android APK | [03_Submission/Polaris_Team14_android.apk](03_Submission/Polaris_Team14_android.apk) | arm64-v8a release 构建（debug 签名）；内置后端地址 `http://192.168.1.101:4000/api`，换网络时用 `EXPO_PUBLIC_API_URL` 重新打包 |
 | 演示视频 | [demo.mp4](demo.mp4) | 约 1 分钟，Expo Web 实跑录屏 + 中文字幕 |
 | 界面截图 | [docs/screenshots/](docs/screenshots/) | 首页 / 我的库 / 答题 / 社区，1280×900 |
