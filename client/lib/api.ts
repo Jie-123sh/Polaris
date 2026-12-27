@@ -75,20 +75,47 @@ export class ApiError extends Error {
   }
 }
 
+// 普通接口 20 秒超时；AI 归纳/出题/拍照/搜索/计划生成较慢，放宽到 120 秒
+const AI_SLOW_PATH = /\/(outline|search|plan|solve)\b|\/(decks\/[^/]+\/generate|documents\/[^/]+\/practice)\b/;
+
+function timeoutFor(path: string): number {
+  return AI_SLOW_PATH.test(path) ? 120_000 : 20_000;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') {
+      throw new ApiError(0, `请求超时（超过 ${Math.round(ms / 1000)} 秒），服务器响应太慢或网络不佳，请稍后重试`);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await loadToken();
   let response: Response;
 
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(init.headers ?? {}),
+    response = await fetchWithTimeout(
+      `${API_BASE_URL}${path}`,
+      {
+        ...init,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(init.headers ?? {}),
+        },
       },
-    });
-  } catch {
+      timeoutFor(path),
+    );
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError(0, `连不上服务器（${API_BASE_URL}），检查后端是否启动、手机和电脑是否同一网络`);
   }
 
@@ -112,12 +139,17 @@ async function uploadRequest<T>(path: string, form: FormData): Promise<T> {
 
   try {
     // Content-Type 留空，交给 fetch 自己带 boundary
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      method: 'POST',
-      body: form,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-  } catch {
+    response = await fetchWithTimeout(
+      `${API_BASE_URL}${path}`,
+      {
+        method: 'POST',
+        body: form,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      },
+      120_000,
+    );
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
     throw new ApiError(0, `连不上服务器（${API_BASE_URL}），检查后端是否启动`);
   }
 
@@ -142,9 +174,11 @@ export const api = {
   /** 下载二进制文件（导出 docx/pdf 等）：带 JWT 返回原始 Response，由调用方取 blob */
   raw: async (path: string): Promise<Response> => {
     const token = await loadToken();
-    const response = await fetch(`${API_BASE_URL}${path}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const response = await fetchWithTimeout(
+      `${API_BASE_URL}${path}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+      60_000,
+    );
     if (!response.ok) {
       const text = await response.text();
       let message = `导出失败（${response.status}）`;

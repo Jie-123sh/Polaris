@@ -91,9 +91,7 @@ export default function DocumentDetailScreen() {
       setNotice(
         how === 'downloaded'
           ? `已下载 .${format} 文件`
-          : format === 'md' || format === 'txt'
-            ? '已打开系统分享'
-            : '手机端暂以纯文本分享，Word / PDF 文件请在网页版导出',
+          : `已生成 .${format} 文件，请在系统分享面板选择保存位置或应用`,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : '导出失败');

@@ -22,22 +22,31 @@ export default function HomeScreen() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [focus, setFocus] = useState<FocusPlan | null>(null);
   const [plan, setPlan] = useState<StudyPlanResponse | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
   const [taskBusy, setTaskBusy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [deckRes, statsRes, focusRes, planRes] = await Promise.all([
+      const [deckRes, statsRes, focusRes, planResult] = await Promise.all([
         api.get<{ decks: DeckSummary[] }>('/decks'),
         api.get<Stats>('/stats'),
         api.get<FocusPlan>('/library/focus'),
-        api.get<StudyPlanResponse>('/plan').catch(() => null), // 计划接口异常不拖垮首页
+        api
+          .get<StudyPlanResponse>('/plan')
+          .then((r) => ({ data: r, err: null as string | null }))
+          .catch((e: unknown) => ({
+            data: null,
+            err: e instanceof Error ? e.message : '专属计划加载失败',
+          })),
       ]);
       setDecks(deckRes.decks);
       setStats(statsRes);
       setFocus(focusRes);
-      setPlan(planRes);
+      setPlan(planResult.data);
+      setPlanError(planResult.err);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败');
@@ -45,6 +54,24 @@ export default function HomeScreen() {
       setLoading(false);
     }
   }, []);
+
+  // 手动按当前每日预算重新生成专属计划
+  const regeneratePlan = async () => {
+    if (planBusy) return;
+    setPlanBusy(true);
+    setPlanError(null);
+    try {
+      const res = await api.post<StudyPlanResponse>('/plan/generate', {
+        dailyMinutes: plan?.plan.dailyMinutes ?? 40,
+        days: plan?.plan.days ?? 7,
+      });
+      setPlan(res);
+    } catch (e) {
+      setPlanError(e instanceof Error ? e.message : '重新生成计划失败');
+    } finally {
+      setPlanBusy(false);
+    }
+  };
 
   // 点击计划任务：已有卡组直接按知识点筛卡练习；还没建卡组的提纲先现场出题再练
   // 跳过某项计划任务：顺延到明天（最后一天则移出本计划），用接口返回的最新计划直接更新
@@ -169,7 +196,7 @@ export default function HomeScreen() {
         ) : null}
       </View>
 
-      {todayTasks.length > 0 ? (
+      {todayTasks.length > 0 || planError ? (
         <View style={styles.planCard}>
           <View style={styles.planHeader}>
             <View style={styles.cardTitleRow}>
@@ -178,11 +205,24 @@ export default function HomeScreen() {
               </View>
               <Text style={styles.sectionTitle}>今日专属计划</Text>
             </View>
-            <Text style={styles.planBudget}>
-              {plan?.plan.dailyMinutes ?? 40} 分钟
-              {tomorrowCount > 0 ? ` · 明天 ${tomorrowCount} 项` : ''}
-            </Text>
+            <View style={{ alignItems: 'flex-end', gap: 4 }}>
+              <Text style={styles.planBudget}>
+                {plan?.plan.dailyMinutes ?? 40} 分钟
+                {tomorrowCount > 0 ? ` · 明天 ${tomorrowCount} 项` : ''}
+              </Text>
+              <Pressable onPress={regeneratePlan} disabled={planBusy} hitSlop={6}>
+                <Text style={styles.planRegenText}>{planBusy ? '正在重新生成…' : '重新生成'}</Text>
+              </Pressable>
+            </View>
           </View>
+          {planError ? (
+            <View style={{ paddingVertical: spacing.sm }}>
+              <Text style={styles.planErrorText}>计划加载失败：{planError}</Text>
+              <View style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }}>
+                <Button label="重试" variant="ghost" onPress={load} disabled={planBusy} />
+              </View>
+            </View>
+          ) : null}
           {todayTasks.slice(0, 4).map((item) => (
             <View key={item.id} style={styles.planRow}>
               <Pressable
@@ -555,6 +595,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   planSkipText: { fontSize: 11, color: colors.textMuted },
+  planRegenText: { fontSize: 11, fontWeight: '600', color: colors.primary },
+  planErrorText: { fontSize: fontSize.caption, color: colors.danger, lineHeight: 18 },
   profileCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

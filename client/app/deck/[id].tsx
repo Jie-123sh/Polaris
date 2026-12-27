@@ -1,9 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Empty, ErrorText, Loading, Screen } from '../../components/ui';
+import { Button, Empty, ErrorText, Field, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import type { Deck } from '../../lib/types';
+import type { Card, Deck } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
 export default function DeckDetailScreen() {
@@ -15,6 +15,62 @@ export default function DeckDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [openCardId, setOpenCardId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPrompt, setEditPrompt] = useState('');
+  const [editAnswer, setEditAnswer] = useState('');
+  const [editExplanation, setEditExplanation] = useState('');
+  const [editOptions, setEditOptions] = useState('');
+  const [deleteCardId, setDeleteCardId] = useState<string | null>(null);
+  const [cardBusy, setCardBusy] = useState<string | null>(null);
+
+  const startEdit = (card: Card) => {
+    setEditingId(card.id);
+    setDeleteCardId(null);
+    setOpenCardId(card.id);
+    setEditPrompt(card.prompt);
+    setEditAnswer(card.answer);
+    setEditExplanation(card.explanation);
+    setEditOptions(card.options.join('\n'));
+  };
+
+  const saveCard = async (card: Card) => {
+    if (cardBusy) return;
+    setCardBusy(card.id);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        prompt: editPrompt.trim(),
+        answer: editAnswer.trim(),
+        explanation: editExplanation.trim(),
+      };
+      if (card.type === 'mc') {
+        body.options = editOptions.split('\n').map((s) => s.trim()).filter(Boolean);
+      }
+      await api.patch(`/cards/${card.id}`, body);
+      setEditingId(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      setCardBusy(null);
+    }
+  };
+
+  const removeCard = async (cardId: string) => {
+    if (cardBusy) return;
+    setCardBusy(cardId);
+    setError(null);
+    try {
+      await api.del(`/cards/${cardId}`);
+      setDeleteCardId(null);
+      if (editingId === cardId) setEditingId(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '删除题目失败');
+    } finally {
+      setCardBusy(null);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -105,27 +161,104 @@ export default function DeckDetailScreen() {
         <Empty title="这个卡组还没有题" hint="点上面的「再生成」补几道" />
       ) : (
         deck.cards.map((card, index) => (
-          <Pressable
-            key={card.id}
-            style={styles.card}
-            onPress={() => setOpenCardId((cur) => (cur === card.id ? null : card.id))}
-          >
-            <View style={styles.cardHead}>
-              <Text style={styles.index}>{index + 1}</Text>
-              <Text style={styles.type}>{card.type === 'mc' ? '选择题' : '填空题'}</Text>
-              <Text style={styles.answerToggle}>{openCardId === card.id ? '收起答案' : '查看答案'}</Text>
-            </View>
-            <Text style={styles.prompt}>{card.prompt}</Text>
-            {card.options.length > 0 ? (
-              <Text style={styles.options}>{card.options.join(' / ')}</Text>
-            ) : null}
-            {openCardId === card.id ? (
-              <View style={styles.answerBox}>
-                <Text style={styles.answerText}>答案：{card.answer}</Text>
-                {card.explanation ? <Text style={styles.answerExplain}>{card.explanation}</Text> : null}
+          <View key={card.id} style={styles.card}>
+            <Pressable
+              onPress={() => {
+                if (editingId !== card.id) setOpenCardId((cur) => (cur === card.id ? null : card.id));
+              }}
+            >
+              <View style={styles.cardHead}>
+                <Text style={styles.index}>{index + 1}</Text>
+                <Text style={styles.type}>{card.type === 'mc' ? '选择题' : '填空题'}</Text>
+                <Text style={styles.answerToggle}>{openCardId === card.id ? '收起答案' : '查看答案'}</Text>
+              </View>
+              <Text style={styles.prompt}>{card.prompt}</Text>
+              {card.options.length > 0 && editingId !== card.id ? (
+                <Text style={styles.options}>{card.options.join(' / ')}</Text>
+              ) : null}
+              {openCardId === card.id && editingId !== card.id ? (
+                <View style={styles.answerBox}>
+                  <Text style={styles.answerText}>答案：{card.answer}</Text>
+                  {card.explanation ? <Text style={styles.answerExplain}>{card.explanation}</Text> : null}
+                </View>
+              ) : null}
+            </Pressable>
+
+            {editingId === card.id ? (
+              <View style={styles.editBox}>
+                <Field label="题干" value={editPrompt} onChangeText={setEditPrompt} multiline />
+                {card.type === 'mc' ? (
+                  <Field
+                    label="选项（每行一个）"
+                    value={editOptions}
+                    onChangeText={setEditOptions}
+                    multiline
+                  />
+                ) : null}
+                <Field label="答案" value={editAnswer} onChangeText={setEditAnswer} />
+                <Field label="解析（可不填）" value={editExplanation} onChangeText={setEditExplanation} multiline />
+                <View style={styles.actionRow}>
+                  <Button
+                    label="保存修改"
+                    onPress={() => saveCard(card)}
+                    loading={cardBusy === card.id}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label="取消"
+                    variant="ghost"
+                    onPress={() => setEditingId(null)}
+                    disabled={cardBusy === card.id}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.cardFooter}>
+                <Pressable
+                  onPress={() => startEdit(card)}
+                  disabled={cardBusy !== null}
+                  hitSlop={6}
+                  style={styles.smallBtn}
+                >
+                  <Text style={styles.smallBtnText}>修改这道题</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    setDeleteCardId(card.id);
+                    setEditingId(null);
+                  }}
+                  disabled={cardBusy !== null}
+                  hitSlop={6}
+                  style={styles.smallBtn}
+                >
+                  <Text style={[styles.smallBtnText, { color: colors.danger }]}>删除这道题</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {deleteCardId === card.id ? (
+              <View style={styles.confirmBox}>
+                <Text style={styles.deleteHint}>删除后这道题不可恢复，已答记录也会一并清掉。确认删除？</Text>
+                <View style={styles.actionRow}>
+                  <Button
+                    label="确认删除"
+                    variant="danger"
+                    onPress={() => removeCard(card.id)}
+                    loading={cardBusy === card.id}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label="取消"
+                    variant="ghost"
+                    onPress={() => setDeleteCardId(null)}
+                    disabled={cardBusy === card.id}
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </View>
             ) : null}
-          </Pressable>
+          </View>
         ))
       )}
 
@@ -189,6 +322,25 @@ const styles = StyleSheet.create({
   },
   answerText: { fontSize: fontSize.body, color: colors.text, fontWeight: '600', lineHeight: 20 },
   answerExplain: { marginTop: 4, fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
-  deleteHint: { fontSize: fontSize.caption, color: colors.danger, marginBottom: spacing.sm },
+  deleteHint: { fontSize: fontSize.caption, color: colors.danger, marginBottom: spacing.sm, lineHeight: 18 },
   deleteRow: { flexDirection: 'row', gap: spacing.sm },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.lg,
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  smallBtn: { paddingVertical: 2 },
+  smallBtnText: { fontSize: fontSize.caption, color: colors.primary, fontWeight: '600' },
+  editBox: { marginTop: spacing.md },
+  actionRow: { flexDirection: 'row', gap: spacing.sm },
+  confirmBox: {
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
 });

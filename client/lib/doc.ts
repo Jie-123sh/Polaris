@@ -1,5 +1,7 @@
-import { Platform, Share } from 'react-native';
-import { api } from './api';
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { API_BASE_URL, api, loadToken } from './api';
 import type { SearchResult } from './types';
 
 export type ExportFormat = 'md' | 'docx' | 'pdf' | 'txt';
@@ -93,11 +95,48 @@ export async function exportMarkdown(title: string, markdown: string): Promise<'
     return 'downloaded';
   }
 
-  await Share.share({ message: markdown, title: filename });
+  // 原生端把文本写成真正的 .md 文件再走系统分享
+  const localUri = await writeCacheFile(filename);
+  await FileSystem.writeAsStringAsync(localUri, markdown);
+  await shareLocalFile(localUri, 'text/markdown', title);
   return 'shared';
 }
 
-/** 从后端下载指定格式的导出文件；Web 直接保存到下载目录，真机退到文本分享 */
+const EXPORT_MIME: Record<ExportFormat, string> = {
+  md: 'text/markdown',
+  txt: 'text/plain',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
+};
+
+const EXPORT_UTI: Record<ExportFormat, string> = {
+  md: 'public.plain-text',
+  txt: 'public.plain-text',
+  docx: 'org.openxmlformats.wordprocessingml.document',
+  pdf: 'com.adobe.pdf',
+};
+
+function cacheDirOrThrow(): string {
+  if (!FileSystem.cacheDirectory) throw new Error('当前设备存储目录不可用，请重启应用后重试');
+  return FileSystem.cacheDirectory;
+}
+
+async function writeCacheFile(name: string): Promise<string> {
+  return `${cacheDirOrThrow()}${name}`;
+}
+
+async function shareLocalFile(uri: string, mimeType: string, dialogTitle: string, format?: ExportFormat) {
+  if (!(await Sharing.isAvailableAsync())) {
+    throw new Error('当前设备不支持系统文件分享，请使用网页版导出');
+  }
+  await Sharing.shareAsync(uri, {
+    mimeType,
+    dialogTitle,
+    UTI: format ? EXPORT_UTI[format] : 'public.plain-text',
+  });
+}
+
+/** 从后端下载指定格式的导出文件；Web 直接保存到下载目录，原生端下载真实文件后调系统分享 */
 export async function exportDocument(
   doc: { id: string; title: string; content: string },
   format: ExportFormat,
@@ -116,11 +155,17 @@ export async function exportDocument(
     return 'downloaded';
   }
 
-  // 真机没装 expo-file-system / expo-sharing，二进制文件走系统分享时退为文本
-  if (format === 'md') return exportMarkdown(doc.title, doc.content);
-  const res = await api.raw(`/documents/${doc.id}/export?format=${format === 'docx' || format === 'pdf' ? 'txt' : format}`);
-  const text = (await res.text()).replace(/^﻿/, '');
-  await Share.share({ message: text, title: `${sanitize(doc.title)}` });
+  const token = await loadToken();
+  const targetUri = await writeCacheFile(`${Date.now()}-${sanitize(doc.title)}.${format}`);
+  const result = await FileSystem.downloadAsync(
+    `${API_BASE_URL}/documents/${doc.id}/export?format=${format}`,
+    targetUri,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  );
+  if (result.status !== 200) {
+    throw new Error(`导出失败（服务器返回 ${result.status}）`);
+  }
+  await shareLocalFile(result.uri, EXPORT_MIME[format], `导出 ${doc.title}`, format);
   return 'shared';
 }
 
