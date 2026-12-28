@@ -13,8 +13,11 @@ export const env = {
     baseUrl: process.env.AI_BASE_URL ?? '',
     apiKey: process.env.AI_API_KEY ?? '',
     model: process.env.AI_MODEL ?? 'deepseek-chat',
-    // 拍照解题要能读图的模型，和出题用的文本模型分开配
-    visionModel: process.env.AI_VISION_MODEL ?? process.env.AI_MODEL ?? 'gpt-4o-mini',
+    // 拍照读图模型：只在显式配置 AI_VISION_MODEL 时启用，不回落到文本模型（deepseek-chat 等不支持读图）
+    visionModel: process.env.AI_VISION_MODEL?.trim() ?? '',
+    // 视觉模型可独立配供应商（如智谱 glm-4v-flash），不填则复用上方 AI_BASE_URL / AI_API_KEY
+    visionBaseUrl: process.env.AI_VISION_BASE_URL?.trim() || process.env.AI_BASE_URL || '',
+    visionApiKey: process.env.AI_VISION_API_KEY?.trim() || process.env.AI_API_KEY || '',
     enabled: Boolean(process.env.AI_API_KEY && process.env.AI_BASE_URL),
   },
 };

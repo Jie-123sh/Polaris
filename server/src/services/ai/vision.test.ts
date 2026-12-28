@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { SOLVE_SYSTEM_PROMPT, buildSolvePrompt } from './prompts';
-import { normalizeSolve } from './vision';
+import { normalizeSolve, prepareLanguageCache, resolveVisionConfig } from './vision';
 
 describe('拍照学习结果归一化', () => {
   it('笔记页不再把长原文塞进题干，且 steps/answer 强制留空、清洗不适合自动判分的卡', () => {
@@ -69,5 +73,43 @@ describe('拍照学习结果归一化', () => {
     expect(SOLVE_SYSTEM_PROMPT).toContain('suggestedCards');
     expect(SOLVE_SYSTEM_PROMPT).toContain('hints');
     expect(buildSolvePrompt('notes')).toContain('contentType 必须取 notes');
+  });
+});
+
+describe('视觉模型配置与 OCR 语言包缓存', () => {
+  const baseAi = { enabled: true, baseUrl: 'https://api.deepseek.com/v1', apiKey: 'text-key', visionModel: '', visionBaseUrl: 'https://api.deepseek.com/v1', visionApiKey: 'text-key' };
+
+  it('未显式配置 AI_VISION_MODEL 时不拿文本模型读图，直接返回 null 走本地 OCR', () => {
+    expect(resolveVisionConfig(baseAi)).toBeNull();
+    expect(resolveVisionConfig({ ...baseAi, enabled: false, visionModel: 'glm-4v-flash' })).toBeNull();
+  });
+
+  it('显式配置 AI_VISION_MODEL 后优先使用独立视觉供应商参数，未填则回落全局 baseUrl/key', () => {
+    expect(resolveVisionConfig({ ...baseAi, visionModel: 'glm-4v-flash' })).toEqual({
+      model: 'glm-4v-flash',
+      baseUrl: 'https://api.deepseek.com/v1',
+      apiKey: 'text-key',
+    });
+    expect(resolveVisionConfig({ ...baseAi, visionModel: 'glm-4v-flash', visionBaseUrl: 'https://open.bigmodel.cn/api/paas/v4', visionApiKey: 'vision-key' })).toEqual({
+      model: 'glm-4v-flash',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      apiKey: 'vision-key',
+    });
+  });
+
+  it('预置 .gz 语言包原地解压成缓存，已有缓存不覆盖且目录不存在时自动创建', () => {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-cache-')), 'nested', '.ocr');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const raw = Buffer.from('fake-traineddata-binary');
+      fs.writeFileSync(path.join(dir, 'chi_sim.traineddata.gz'), gzipSync(raw));
+      fs.writeFileSync(path.join(dir, 'eng.traineddata.gz'), gzipSync(Buffer.from('old-eng')));
+      fs.writeFileSync(path.join(dir, 'eng.traineddata'), Buffer.from('keep-me'));
+      prepareLanguageCache(dir);
+      expect(fs.readFileSync(path.join(dir, 'chi_sim.traineddata')).toString()).toBe(raw.toString());
+      expect(fs.readFileSync(path.join(dir, 'eng.traineddata')).toString()).toBe('keep-me');
+    } finally {
+      fs.rmSync(path.dirname(path.dirname(dir)), { recursive: true, force: true });
+    }
   });
 });

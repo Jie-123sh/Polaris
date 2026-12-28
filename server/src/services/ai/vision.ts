@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { createWorker, type Worker } from 'tesseract.js';
 import { z } from 'zod';
 import { env } from '../../env';
@@ -121,12 +123,46 @@ export function normalizeSolve(
   };
 }
 
+export interface VisionConfig {
+  model: string;
+  baseUrl: string;
+  apiKey: string;
+}
+
+type AiEnvLike = {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string;
+  visionModel: string;
+  visionBaseUrl: string;
+  visionApiKey: string;
+};
+
+/** 仅在显式配置 AI_VISION_MODEL 且供应商参数齐全时返回视觉模型配置；否则返回 null 直接走本地 OCR */
+export function resolveVisionConfig(ai: AiEnvLike = env.ai): VisionConfig | null {
+  if (!ai.enabled || !ai.visionModel || !ai.visionBaseUrl || !ai.visionApiKey) return null;
+  return { model: ai.visionModel, baseUrl: ai.visionBaseUrl, apiKey: ai.visionApiKey };
+}
+
+/** 准备本地 OCR 缓存：预置 .traineddata.gz 原地解压成缓存，免下载；同时确保缓存目录存在（供自动下载后写入） */
+export function prepareLanguageCache(ocrDir: string, langs: string[] = ['chi_sim', 'eng']): void {
+  fs.mkdirSync(ocrDir, { recursive: true });
+  for (const lang of langs) {
+    const plain = path.join(ocrDir, `${lang}.traineddata`);
+    const gz = path.join(ocrDir, `${lang}.traineddata.gz`);
+    if (!fs.existsSync(plain) && fs.existsSync(gz)) {
+      fs.writeFileSync(plain, gunzipSync(fs.readFileSync(gz)));
+    }
+  }
+}
+
 export async function analyzeImage(buffer: Buffer, mime: string, mode: SolveMode = 'auto'): Promise<SolveResult> {
   const startedAt = Date.now();
 
-  if (env.ai.enabled) {
+  const vision = resolveVisionConfig();
+  if (vision) {
     try {
-      const parsed = await callSolveModel({ mode, image: { buffer, mime } });
+      const parsed = await callSolveModel({ mode, image: { buffer, mime } }, vision);
       if (!parsed.question && !parsed.rawText) throw new Error('视觉模型未返回有效文字');
       return normalizeSolve(parsed, { provider: 'vision', startedAt });
     } catch (error) {
@@ -186,9 +222,10 @@ const EXTRACT_PROMPT = [
 ].join('\n');
 
 export async function extractDocumentText(buffer: Buffer, mime: string): Promise<ExtractResult> {
-  if (env.ai.enabled) {
+  const vision = resolveVisionConfig();
+  if (vision) {
     try {
-      const text = await callExtractModel(buffer, mime);
+      const text = await callExtractModel(buffer, mime, vision);
       if (text.trim()) return { text: text.trim(), provider: 'vision' };
     } catch (error) {
       console.warn('[vision] 转写不可用，改用本地 OCR:', (error as Error).message);
@@ -202,19 +239,19 @@ export async function extractDocumentText(buffer: Buffer, mime: string): Promise
   return { text, provider: 'ocr' };
 }
 
-async function callExtractModel(buffer: Buffer, mime: string): Promise<string> {
+async function callExtractModel(buffer: Buffer, mime: string, vision: VisionConfig): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
 
   try {
-    const response = await fetch(`${env.ai.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    const response = await fetch(`${vision.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.ai.apiKey}`,
+        Authorization: `Bearer ${vision.apiKey}`,
       },
       body: JSON.stringify({
-        model: env.ai.visionModel,
+        model: vision.model,
         temperature: 0,
         messages: [
           { role: 'system', content: EXTRACT_PROMPT },
@@ -243,11 +280,14 @@ async function callExtractModel(buffer: Buffer, mime: string): Promise<string> {
   }
 }
 
-async function callSolveModel(input: {
-  mode: SolveMode;
-  sourceText?: string;
-  image?: { buffer: Buffer; mime: string };
-}): Promise<RawSolve> {
+async function callSolveModel(
+  input: {
+    mode: SolveMode;
+    sourceText?: string;
+    image?: { buffer: Buffer; mime: string };
+  },
+  vision?: VisionConfig,
+): Promise<RawSolve> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.image ? 60_000 : 45_000);
 
@@ -262,14 +302,15 @@ async function callSolveModel(input: {
         ]
       : buildSolvePrompt(input.mode, input.sourceText);
 
-    const response = await fetch(`${env.ai.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    const endpoint = input.image && vision ? vision : { baseUrl: env.ai.baseUrl, apiKey: env.ai.apiKey, model: env.ai.model };
+    const response = await fetch(`${endpoint.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.ai.apiKey}`,
+        Authorization: `Bearer ${endpoint.apiKey}`,
       },
       body: JSON.stringify({
-        model: input.image ? env.ai.visionModel : env.ai.model,
+        model: endpoint.model,
         temperature: 0.2,
         messages: [
           { role: 'system', content: SOLVE_SYSTEM_PROMPT },
@@ -297,9 +338,11 @@ let workerPromise: Promise<Worker> | null = null;
 
 function getWorker(): Promise<Worker> {
   if (!workerPromise) {
+    const ocrDir = path.resolve(process.cwd(), '.ocr');
+    prepareLanguageCache(ocrDir);
+    // 不传 langPath：优先读 cachePath 下的本地缓存；首次无缓存时由 tesseract.js 自动从默认 CDN 下载并写入 .ocr
     workerPromise = createWorker(['chi_sim', 'eng'], 1, {
-      langPath: path.resolve(process.cwd(), '.ocr'),
-      gzip: true,
+      cachePath: ocrDir,
       logger: () => {},
     }).catch((error) => {
       workerPromise = null;
