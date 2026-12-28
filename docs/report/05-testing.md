@@ -2,11 +2,11 @@
 
 > C2 初稿 ｜ 2026-12-20 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section reports what has been tested, how, and what the checks showed as of 26 December 2026. It describes the levels that make up the strategy (5.1), lists the 119 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and five defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a volunteer, that is said explicitly.
+This section reports what has been tested, how, and what the checks showed as of 26 December 2026. It describes the levels that make up the strategy (5.1), lists the 119 automated cases with their inputs, expected outcomes and observed results (5.2), gives the pass rate and five defects that testing exposed (5.3), and states which checks have not yet been carried out so that Section 6 does not inherit unverified claims (5.4). Every case below is read from the test files in the repository and the results are from a run on the date above; where a check depends on a device or a manual walkthrough, that is said explicitly.
 
 ## 5.1 Testing strategy
 
-Polaris is checked at four levels. The first three are automated or static and run from the command line; the fourth is a recorded manual walkthrough. The Expo client has no automated test suite (`client/package.json` provides a `typecheck` script and no test runner), and no usability session has been held yet.
+Polaris is checked at four levels. The first three are automated or static and run from the command line; the fourth is a recorded manual walkthrough. The Expo client has no automated test suite (`client/package.json` provides a `typecheck` script and no test runner), and the three-member internal walkthrough has not been run yet.
 
 | Level | Where | What it establishes | How it runs |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Polaris is checked at four levels. The first three are automated or static and r
 | Integration — HTTP API | `server/tests/boundary.test.ts` | Real requests through `createApp()`: long-material upload and generation, an empty library, cross-user access, unauthenticated access, test-environment isolation, registration/login/password/deletion rules, guest accounts, numeric accounts, multi-format document export, the core outline-to-direction loop, BKT/plan integration, skip/share and the asker-only acceptance rule | `npx vitest run` |
 | Static types | both packages | The client and server compile under `strict` TypeScript; payload shapes in `client/lib/types.ts` are checked against the screen code | `npx tsc --noEmit` |
 | Manual walkthrough | `docs/empty-state-walkthrough.md`, `docs/logs/` | Empty, loading and error branches of the 21 screens that existed on 12 December (the subject-folder screen added later reuses the same `Empty` component); browser walkthroughs of the import and community flows; four screenshots of the current build (home, library, practice round, community; Figure 3.5) and the one-minute demo video on 26 December | By hand, in the browser |
-| Usability session | not yet run | NFR-05 target: at least 4 of 5 first-time users complete the core flow unaided within 10 minutes | Pending (5.4) |
+| Usability walkthrough | not yet run | NFR-05 target: all three team members, each on a new account, complete the core flow within 10 minutes (internal walkthrough, not an independent user study) | Pending (5.4) |
 
 **Test isolation.** `server/vitest.config.ts` registers `tests/setup-env.ts` as a setup file, so it runs before any test module. It sets `DATABASE_URL=file:./test.db` and `NODE_ENV=test`, and blanks `AI_API_KEY` and `AI_BASE_URL`. Because `dotenv` (loaded in `server/src/env.ts`) does not overwrite variables that are already present, the developer's `server/.env` cannot change what the suite sees. Before the integration cases run, `ensureTestDb()` in `tests/helpers.ts` deletes `prisma/test.db` and copies `prisma/dev.db` — which carries the seven committed migrations — to obtain the schema. Tests therefore never write to the demonstration database, and database files stay out of version control (`*.db` is ignored). The integration cases start the app on an ephemeral port (`listen(0)`) and send real `fetch` requests; nothing is mocked. Several accounts are registered per run in `boundary.test.ts`: A owns the data, B is a second signed-in user, C is a new account with an empty library, and dedicated accounts cover password/deletion, the core outline-to-direction loop, numeric accounts, the learner plan, skip/share and the community question. The guest block creates three throwaway accounts. `direction.test.ts` and `learner.test.ts` touch no database.
 
@@ -217,7 +217,7 @@ What has no automated case: all client screens (the Expo package has no test run
 
 The following are not measured in this section and are not claimed anywhere in it:
 
-- **Usability with volunteers (NFR-05).** No session has been held; `docs/usability.md` does not exist yet. The target of 4 of 5 first-time users completing the core flow unaided remains unverified and belongs to Section 6 once the sessions take place.
+- **Usability walkthrough (NFR-05).** The three-member internal walkthrough has not been run; `docs/usability.md` is an empty skeleton and `docs/usability-record.csv` has no rows. The target of all three team members completing the core flow from a new account within 10 minutes remains unverified and belongs to Section 6 once the records exist.
 - **Android on-device behaviour (NFR-06).** A release APK for arm64-v8a (debug-signed, built on 26 December) exists at `03_Submission/Polaris_Team14_android.apk`; keyboard handling in the community form and the document picker for PDFs have still been exercised in the browser only, so the on-device check remains pending.
 - **Response times and cold start (NFR-03).** No latency figure is reported here; timing is measured and reported in Section 6 with its method.
 

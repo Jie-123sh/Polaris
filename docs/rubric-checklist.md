@@ -28,7 +28,7 @@
 | 项 | 分 | 状态 | 证据 |
 |---|---|---|---|
 | 导航与布局清晰 | 10 | ✅ | Expo Router 文件式路由：4 Tab + 堆栈，导航树见 `docs/report/03-design.md` 3.2；4 张当前界面截图见 `docs/screenshots/` 与 `docs/logs/shots/2026-12-26/` |
-| 视觉统一、体验良好 | 10 | 🟡 | `client/theme.ts` 颜色 / 间距 / 字号 token 与 `client/components/ui.tsx` 共享组件；空状态与设计取舍见 `docs/report/03-design.md` 3.3；演示视频 `demo.mp4` 已录；可用性测试未做（表 6.2 待填） |
+| 视觉统一、体验良好 | 10 | 🟡 | `client/theme.ts` 颜色 / 间距 / 字号 token 与 `client/components/ui.tsx` 共享组件；空状态与设计取舍见 `docs/report/03-design.md` 3.3；演示视频 `demo.mp4` 已录；可用性走查未做（小组 3 人内部，表 6.2 待填） |
 
 ## Documentation & GitHub — 10 分
 
@@ -52,4 +52,4 @@
 - [x] 除登录/注册外至少一个表单提交到后端 — `client/app/library/new.tsx` → `POST /outline` / `POST /documents`；`client/app/community/new.tsx` → `POST /community/questions`
 - [x] 代码全部推到 GitHub — PR #3 已合入 main（2026-12-26），代码与文档全部入库；`main` 受保护只能走 PR，说明见 `docs/logs/worklog-2026-12-26.md` 第 6 节。历史在 12-17、12-19 两天有空缺，属当时未提交的事实，未改写历史
 - [x] README 含项目说明、技术栈、安装运行、截图、演示视频 — `README.md` 已含 4 张当前截图与 `demo.mp4` 视频链接
-- [x] 报告含 Abstract / Introduction / Requirements / Design / Implementation / Testing / Evaluation 七节 — `docs/report/00-abstract.md` + `01-introduction.md` 至 `06-evaluation.md`，已排版为 `03_Submission/CS385_Final_Report_Team14.pdf`（36 页，含目录/页码/截图/ER 图；Abstract 末句待可用性实测回填）
+- [x] 报告含 Abstract / Introduction / Requirements / Design / Implementation / Testing / Evaluation 七节 — `docs/report/00-abstract.md` + `01-introduction.md` 至 `06-evaluation.md`，已排版为 `03_Submission/CS385_Final_Report_Team14.pdf`（37 页，含目录/页码/截图/ER 图；Abstract 末句待小组 3 人内部走查回填）

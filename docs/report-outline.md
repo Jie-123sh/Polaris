@@ -43,7 +43,7 @@
 ## 6. Evaluation
 
 - **Performance evaluation**：接口响应时间、冷启动时间，给测量方法。
-- **UX evaluation / user feedback**：找 3-5 人试用，记录任务完成情况与反馈。
+- **UX evaluation / user feedback**：小组 3 人内部走查（各开新账号跑五步，记录完成情况与反馈，注明非独立用户研究）。
 - **Requirement comparison**：预期需求 vs 实际交付，逐条打勾或说明未完成原因。
 
 ## 评分点映射

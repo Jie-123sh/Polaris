@@ -1,14 +1,15 @@
 # Polaris 可用性测试材料包（C5）
 
-> 用途：给 3–5 位没用过 Polaris 的同学做 15 分钟可用性测试时，照着这份材料执行并记录。
+> 用途：给小组 3 位成员（P1–P3）各自做一遍 15 分钟内部可用性走查时，照着这份材料执行并记录。
+> 口径（2026-12-28 定）：不找外部试用者，由小组 3 人各开一个新账号走五步；因三人都是开发者，结果按**内部走查**写，报告里注明熟悉度偏差，不写成独立用户研究。
 > 状态：**协议与模板，尚未测试**。里面的表格都是空的，测完一场填一场；真实数据出来之前，报告 6.2、Table 6.2、NFR-05 和 Abstract 末句都保持现状（"pending / no data yet"），不要提前改。
-> 对应任务：team-plan C5（5 人可用性测试，记录任务完成率、卡住的步骤、原话引用）；对应报告 6.2 节的四步协议和 Table 6.2 的列。
+> 对应任务：team-plan C5（小组 3 人内部可用性走查：记录任务完成率、卡住的步骤、原话引用）；对应报告 6.2 节的四步协议和 Table 6.2 的列。
 
 ---
 
 ## 1. 目标与判定标准
 
-- **NFR-05 目标**：至少 4/5 名第一次用的用户能在 **10 分钟内、无人帮助** 完成核心流程（注册 → 放入自己的材料 → 出题 → 答一轮 → 回首页说出今日复习方向）。
+- **NFR-05 目标**：小组 3 名成员（P1–P3，揭仕涵 / 陈奕闽 / 杜思翰），每人在 **10 分钟内** 从新账号走完核心流程（注册 → 放入自己的材料 → 出题 → 答一轮 → 回首页说出今日复习方向），5 步都自己完成、不互相提示。
 - **要产出的数字**：任务完成率（人 / 总人数）、每步独立完成率、首次看到方向耗时、卡住的步骤、原话引用、清晰度评分（1–5）。
 - **产物**：测完后新建 `docs/usability.md`（记录每位参与者一行 + 原话），再把汇总填进 `docs/report/06-evaluation.md` 的 6.2 节和 Table 6.2。
 
@@ -18,7 +19,7 @@
 
 | 项目 | 要求 |
 |---|---|
-| 参与者 | 3–5 位没看过这个 App 的同学，最好不是本模块的同学；测试时不给任何提示 |
+| 参与者 | 小组 3 位成员（P1 揭仕涵 / P2 陈奕闽 / P3 杜思翰）；每人现场注册一个新账号，尽量用自己平时不开发的那一端（手机 Expo Go 或浏览器 Expo Web），操作时其他人不提示 |
 | 设备 | 至少 2 台能跑的机器：装 Expo Go 的手机（扫 `npx expo start` 的二维码）或电脑浏览器开 Expo Web；提前确认能连上后端 `http://<电脑IP>:4000/api/health` 返回 200 |
 | 账号 | 每位参与者用**新邮箱现场注册**（流程第 1 步就是注册）；提前确保后端数据库里没有该邮箱 |
 | 备用材料 | 准备 1 段约 400–800 字的英文/中文课程笔记（纯文本）和 1 个 1–2 页的 PDF，放桌面；参与者没带自己材料时用这个 |
@@ -31,7 +32,8 @@
 
 ## 3. 参与者与隐私
 
-- 报告里只用代号 **P1–P5**，不写真实姓名、学号、联系方式。
+- 报告里只用代号 **P1–P3**，不写真实姓名、学号、联系方式。
+- 内部走查要如实标注：参与者是开发者本人，熟悉界面，结论只能说明「新账号按五步能走通、哪里卡」，不能当成首次用户的完成率。
 - 录音/录屏只在参与者明确同意后才做；不同意就只用手写记录。
 - 原话引用只摘与卡点/理解相关的短句，去掉能识别身份的信息。
 - 不补数据：没做的场次不写、没听到的话不编。
@@ -46,7 +48,7 @@
 
 **中文（对方更习惯中文时）：**
 
-> 同学你好，麻烦帮我测一个学习 App，叫 Polaris，是我们课程项目的作品。这不是考试，没有对错，我测的是 App 不是你。大概 15 分钟。你自己操作，我在旁边只记录不提示。请你边操作边说出你在看什么、你觉得点下去会发生什么、哪里让你困惑。任务过程中我不能告诉你怎么用，卡住了就跟我说你下一步想试什么。可以的话我会记笔记（录音/拍照需要你另外同意）。报告里不会出现你的名字，只会写 P1、P2 这样的代号。随时可以停。有问题吗？同意参加吗？
+> 同学你好，麻烦帮我测一个学习 App，叫 Polaris，是我们课程项目的作品。这不是考试，没有对错，我测的是 App 不是你。大概 15 分钟。你自己操作，我在旁边只记录不提示。请你边操作边说出你在看什么、你觉得点下去会发生什么、哪里让你困惑。任务过程中我不能告诉你怎么用，卡住了就跟我说你下一步想试什么。可以的话我会记笔记（录音/拍照需要你另外同意）。报告里不会出现你的名字，只会写 P1–P3 这样的代号。随时可以停。有问题吗？同意参加吗？
 
 同意后用一行记录：`P1 | 同意笔记：是 | 同意录音：否 | 平台：Expo Go Android | 日期：YYYY-MM-DD`。
 
@@ -112,14 +114,14 @@ Clarity (1–5)：__
 
 | 指标 | 算法 | 写到哪里 |
 |---|---|---|
-| 参与者人数 | 实际完成的场次数 n（目标 3–5，计划 5） | 6.2 第 1 段 |
-| 任务完成率 | 独立完成全部 5 步的人数 ÷ n（NFR-05 要求 ≥ 4/5 且 ≤10 分钟） | 6.2 第 1 段、NFR-05 状态 |
+| 参与者人数 | 实际完成的场次数 n（目标 3，小组 3 人各 1 场） | 6.2 第 1 段 |
+| 任务完成率 | 独立完成全部 5 步的人数 ÷ n（NFR-05 要求 3/3 且 ≤10 分钟） | 6.2 第 1 段、NFR-05 状态 |
 | 每步完成率 | 每步记 Y 的人数 ÷ n（可选，写进 `usability.md`） | `usability.md` |
 | 首次看到方向耗时 | 各参与者耗时，写中位数 + 范围（如 "median 4:10, range 2:35–7:20"） | Table 6.2 "Time to first direction"、6.2 正文 |
 | 卡点 | 按步骤归类，选 1–2 条代表性原话（引号逐字） | Table 6.2 "Blocking point"、6.2 正文 |
 | 清晰度 | 各参与者评分的均值 + 范围（如 "mean 3.8, range 3–5"） | Table 6.2 "Clarity (1–5)"、6.2 正文 |
 
-测完一场就在 `docs/usability-record.csv`（由 `usability-record-template.csv` 复制，不覆盖模板）里加一行，5 场填完后在 `02_Workspace/` 下运行：
+测完一场就在 `docs/usability-record.csv`（由 `usability-record-template.csv` 复制，不覆盖模板）里加一行，3 场填完后在 `02_Workspace/` 下运行：
 
 ```
 node docs/usability-summary.mjs
@@ -129,18 +131,18 @@ node docs/usability-summary.mjs
 
 **NFR-05 怎么写：**
 
-- 4/5 及以上独立完成且都在 10 分钟内 → `Verified`，6.2 写完成率、中位耗时、主要卡点与原话。
-- 3/5 或耗时不达标 → `Partially verified`，如实写完成率、卡点和原因，不写成"基本达成"。
+- 3 人均完成 5 步且都在 10 分钟内 → `Verified`，6.2 写完成率、中位耗时、主要卡点与原话，并注明是小组 3 人内部走查（开发者熟悉界面）。
+- 只有 2/3 完成或有超时 → `Partially verified`，如实写完成率、卡点和原因，不写成"基本达成"；同时写明内部走查这一限制。
 - 没测 → 保持现在的 `Not yet verified`，一段都别改。
 
 ---
 
 ## 8. 测完回填清单（逐项打勾）
 
-- [ ] 复制 `docs/usability-record-template.csv` 为 `docs/usability-record.csv`（模板保留不动），5 场记录逐行填完，运行 `node docs/usability-summary.mjs` 得到汇总数字。
+- [ ] 复制 `docs/usability-record-template.csv` 为 `docs/usability-record.csv`（模板保留不动），3 场记录逐行填完，运行 `node docs/usability-summary.mjs` 得到汇总数字。
 - [ ] 按第 9 节骨架新建或补全 `docs/usability.md`：表头 + 每位参与者一行（代号 P1…） + 原话引用 + 汇总数字；开头注明测试日期、平台、是否配 AI key。
 - [ ] `docs/report/06-evaluation.md` 6.2 第 1 段：把 "No usability session has taken place yet…" 换成实际人数、完成率、耗时、清晰度；保留"未做 Android 真机"之类仍属实的保留项。
-- [ ] 同文件 Table 6.2：把 `P1–P5 | 待测 | 待测 | 待测 | 待测` 换成每位参与者一行（`| P1 | 4/5 | 4:10 | 卡在第 3 步，原话 "…" | 4 |`）。
+- [ ] 同文件 Table 6.2：把 `P1–P3 | 待测 | 待测 | 待测 | 待测` 换成每人一行（`| P1 | 5/5 | 4:10 | 卡在第 3 步，原话 "…" | 4 |`），并在 6.2 保留「内部走查、非独立用户研究」这句限制。
 - [ ] 同文件 6.3 / Table 6.4 的 NFR-05 行：按第 7 节规则改 Status 与 Basis，指向 `docs/usability.md` 与 Table 6.2。
 - [ ] `docs/report/00-abstract.md` 末句：把 "usability session … still pending" 改为已完成的结论（完成率 + 是否达标）。
 - [ ] `docs/report/06-evaluation.md` 末尾 "Scope boundaries kept" / 6.4 里引用 6.2 的句子，核对是否还成立。
@@ -155,7 +157,7 @@ node docs/usability-summary.mjs
 # Usability sessions — Polaris（C5）
 
 - Dates: 2026-__-__
-- Participants: 5 students who had not seen the app before (codes P1–P5; no names recorded in this file)
+- Participants: the three team members (codes P1–P3; no names recorded in this file); internal walkthrough, not an independent user study
 - Platform: Expo Go on Android / Expo Web; AI key: not configured (rule-based fallback)
 - Protocol: docs/report/06-evaluation.md §6.2 (5 steps, 10-minute target)
 
@@ -166,12 +168,10 @@ node docs/usability-summary.mjs
 | P1 | | | | | | | | | | |
 | P2 | | | | | | | | | | |
 | P3 | | | | | | | | | | |
-| P4 | | | | | | | | | | |
-| P5 | | | | | | | | | | |
 
 ## Summary
 
-- Completion rate: __ / __ participants completed all five steps unaided (NFR-05 target: at least 4 of 5 within 10 minutes).
+- Completion rate: __ / __ team members completed all five steps from a new account within 10 minutes (NFR-05 target: all three; internal walkthrough).
 - Median time to first direction: __:__ (range __:__–__:__).
 - Most common blocking point: __
 - Clarity: mean __ (range __–__).

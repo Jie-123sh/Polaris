@@ -290,7 +290,7 @@
 | C2 | 报告第 4-5 节：Implementation、Testing | `docs/report/` | B1 截图、A4 自测结果 | 含 ER 图、接口表、10 个单测结果、SM-2 用例表 |
 | C3 | 报告第 6-7 节：Evaluation、Conclusion | `docs/report/` | C4、C5 | 有真实数字，不写「效果良好」这类空话 |
 | C4 | 对比评估：与 Anki、Quizlet 按「是否给出复习方向」打分 | `docs/evaluation.md` | — | ≥6 个维度 × 3 个产品的表，评分有依据 |
-| C5 | 5 人可用性测试（同班同学，每人 15 分钟） | `docs/usability.md` | B1、B6 | 记录任务完成率、卡住的步骤、原话引用 |
+| C5 | 小组 3 人内部可用性走查（每人 15 分钟，各开新账号） | `docs/usability.md` | B1、B6 | 记录任务完成率、卡住的步骤、原话引用；注明是内部走查非独立用户研究 |
 | C6 | 报告排版成 PDF，20-25 页，含目录与图表编号 | `03_Submission/` | C1-C5 | 页数达标，图表有题注 |
 | C7 | Moodle 提交：最终 zip 与进度报告 | `03_Submission/` | 全员 | 文件名含 team14 与学号 |
 
@@ -321,7 +321,7 @@
 
 ### C 额外
 
-- 5 位愿意配合的测试同学，提前约时间
+- 三人各自留 20 分钟按 `usability-kit.md` 跑一遍五步（新账号，自己用手机 Expo Go 或浏览器 Web）
 - 拼写检查：报告用英式拼写（organise、practise、behaviour）
 
 ### 需要立刻确认的三件事
@@ -353,7 +353,7 @@
 | 现场网络不通 | 中 | 演示前预编译 Web bundle；关键数据先落库，不在现场生成 |
 | 演示时误改数据导致方向页变空 | 中 | A5 的重建脚本，一条命令恢复 |
 | 报告一人写不完 | 中 | C1-C3 拆成三块，A 与 B 各提供自己那节的原始素材，不代写 |
-| 可用性测试约不到人 | 低 | 降到 3 人也能写，报告里如实说明样本量 |
+| 可用性走查流于自测 | 中 | 只由小组 3 人跑（12-28 定），结论按内部走查写、注明熟悉度偏差，不冒充首次用户数据 |
 
 ---
 
@@ -365,9 +365,9 @@
 | README（说明 + 启动步骤） | 全员 | ✅ 文字完成，截图、视频与交付物链接已补 |
 | 4 张界面截图 | B | ✅ `docs/screenshots/`（2026-12-26，1280×900） |
 | 1-3 分钟演示视频 | B | ✅ `demo.mp4`（62.8 秒，带中文字幕） |
-| Final Report PDF（七节，20-25 页） | C | ✅ `03_Submission/CS385_Final_Report_Team14.pdf`（36 页；超出 20-25 页目标，内容为最新全量版） |
+| Final Report PDF（七节，20-25 页） | C | ✅ `03_Submission/CS385_Final_Report_Team14.pdf`（37 页；超出 20-25 页目标，内容为最新全量版） |
 | 对比评估（vs Anki / Quizlet） | C | ✅ `docs/evaluation.md` 与报告 6.4（含 BKT/每日计划两行） |
-| 5 人可用性测试记录 | C | ⬜ 待人工执行，`docs/usability-kit.md` 已备好协议与模板 |
+| 小组 3 人可用性走查记录 | C | ⬜ 待组员各跑一遍（P1–P3，新账号），`docs/usability-kit.md` 协议、`usability-record-template.csv` 与 `usability-summary.mjs` 已备好 |
 | 可安装 APK | A | ✅ `03_Submission/Polaris_Team14_android.apk`（arm64-v8a release，debug 签名） |
 | 项目进度报告（已提交 Moodle） | 全员 | ✅ 已提交 Moodle（仓库未保留副本） |
 | `CS385_final_project_team14_...zip` | A 打包，全员交材料 | ✅ 本地 `03_Submission/CS385_final_project_team14_MU_832404116_832404104_832404103.zip`（约 49 MB，未入 Git，上传 Moodle 用） |

@@ -2,7 +2,7 @@
 
 > C3 初稿 ｜ 2026-12-21 ｜ 目标长度：3 页 ｜ 英式拼写 ｜ 报告语言：英语
 
-This section evaluates the system built by 26 December 2026, using the performance measurement run on 21 December and the tests and captures of 26 December. It reports measured response times for the sixteen non-AI endpoints and states the limits of that measurement (6.1); it records that the usability session with volunteers has not yet been held and gives the protocol that will fill the gap (6.2); it compares each requirement from Section 2 with what the delivered system does and names what is still unverified (6.3); and it sets the product against the two tools named in Section 1 using the criteria prepared in `docs/evaluation.md` (6.4). Numbers in 6.1 come from one measurement run on the date above and from the files named beside each table; nothing in 6.2 is presented as user feedback, because none has been collected.
+This section evaluates the system built by 26 December 2026, using the performance measurement run on 21 December and the tests and captures of 26 December. It reports measured response times for the sixteen non-AI endpoints and states the limits of that measurement (6.1); it records that the three-member internal usability walkthrough has not yet been held and gives the protocol that will fill the gap (6.2); it compares each requirement from Section 2 with what the delivered system does and names what is still unverified (6.3); and it sets the product against the two tools named in Section 1 using the criteria prepared in `docs/evaluation.md` (6.4). Numbers in 6.1 come from one measurement run on the date above and from the files named beside each table; nothing in 6.2 is presented as user feedback, because none has been collected.
 
 ## 6.1 Performance evaluation
 
@@ -47,11 +47,11 @@ The figures are a best case and are reported as such. Requests went over loopbac
 
 ## 6.2 UX evaluation and user feedback
 
-No usability session has taken place yet. `docs/usability.md` does not exist, and no volunteer has used the app under observation; this subsection therefore reports no completion rate, no time-on-task and no quotes, and NFR-05 remains unverified rather than satisfied. The target set in Section 2 is that at least 4 of 5 first-time users complete the core flow unaided within 10 minutes.
+No usability session has taken place yet. `docs/usability.md` is an empty skeleton, no walkthrough has been recorded, and this subsection therefore reports no completion rate, no time-on-task and no quotes; NFR-05 remains unverified rather than satisfied. The target set in Section 2 is an internal walkthrough by the three team members: each, starting from a new account, completes the core flow within 10 minutes. The team chose an internal three-member walkthrough instead of recruiting outside volunteers; the bias that comes with it is stated below Table 6.2.
 
 The protocol for the session is fixed now so that the result can be dropped into Table 6.2 without redesigning the test:
 
-1. **Participants.** Three to five students who have not seen the app, ideally from modules other than this one, with no help during the task.
+1. **Participants.** The three team members (codes P1–P3), so the group size matches the team; each creates a new account during the session, runs the app on the platform they did not develop on where possible, and receives no help beyond the written task.
 2. **Task.** Without coaching: create an account, put in a piece of their own material (paste or import one file), generate questions, answer one round, and return to the home screen to say what it now tells them to revise. The flow corresponds to US-01, US-02 and the five steps in NFR-05.
 3. **Recorded per participant.** Whether each step was completed unaided, elapsed time to the first direction, the exact place and words where they hesitated or asked for help, and one rating of clarity (1–5).
 4. **Output.** One row per participant in `docs/usability.md`, summarised in Table 6.2 below and reflected in NFR-05's status in 6.3.
@@ -60,13 +60,13 @@ The protocol for the session is fixed now so that the result can be dropped into
 
 | Participant | Steps completed unaided (of 5) | Time to first direction | Blocking point | Clarity (1–5) |
 |---|---|---|---|---|
-| P1–P5 | 待测 | 待测 | 待测 | 待测 |
+| P1–P3 | 待测 | 待测 | 待测 | 待测 |
 
-What exists today is the team's own inspection, not user evidence: the 21-screen empty-state review of 12 December (`docs/empty-state-walkthrough.md`, which caught one stale tab name and led to its correction) and the two browser walkthroughs of 13 December (import chain, community posting). They show that the empty, loading and error branches exist and are reachable; they say nothing about whether a new user understands them. On-device behaviour (keyboard overlap in the community form, the document picker on Android) is likewise still pending and belongs with the manual items rather than in a claim here.
+What exists today is the team's own inspection, not user evidence: the 21-screen empty-state review of 12 December (`docs/empty-state-walkthrough.md`, which caught one stale tab name and led to its correction) and the two browser walkthroughs of 13 December (import chain, community posting). They show that the empty, loading and error branches exist and are reachable; they say nothing about whether a new user understands them. The planned three-member walkthrough is also run by the team that built the app, so it is internal evidence rather than an independent user study: team members know the screens in advance, and a pass would show that the five-step flow can be executed from a new account without hidden steps, not that a first-time user would find it equally easy. Results from it will be labelled as such wherever NFR-05 is cited. On-device behaviour (keyboard overlap in the community form, the document picker on Android) is likewise still pending and belongs with the manual items rather than in a claim here.
 
 ## 6.3 Requirement comparison
 
-Tables 6.3 and 6.4 set each requirement from Section 2 against the delivered system. "Delivered" means the behaviour is present in the code named in Section 2 and backed by the stated evidence; "delivered, check pending" and "not yet verified" are used where the only missing evidence is a device, a volunteer or a live model call.
+Tables 6.3 and 6.4 set each requirement from Section 2 against the delivered system. "Delivered" means the behaviour is present in the code named in Section 2 and backed by the stated evidence; "delivered, check pending" and "not yet verified" are used where the only missing evidence is a device, a walkthrough session or a live model call.
 
 ### Table 6.3 — Functional requirements against delivery
 
@@ -100,11 +100,11 @@ Tables 6.3 and 6.4 set each requirement from Section 2 against the delivered sys
 | NFR-02 | Verified | 9 extraction cases, 12 learner cases and 67 boundary cases in `server/tests/`; zod schemas in all 14 route files; `middleware/error.ts` maps 400/401/403/404/413/422/500. |
 | NFR-03 | Met for the measured scope | 16 of 16 non-AI endpoints have p95 ≤ 66.7 ms against the 300 ms target (Table 6.1), measured over 50 requests each on the demonstration dataset over loopback. Not claimed for AI calls, concurrent load, larger datasets or on-device network conditions (6.1.3). |
 | NFR-04 | Verified | `tests/setup-env.ts` blanks `AI_API_KEY` and `AI_BASE_URL`, TC-B15 asserts `aiEnabled: false` during the suite, and all generation cases pass on the rule-based path; health endpoint and fallback generator in `services/ai/fallback.ts`. |
-| NFR-05 | Not yet verified | Empty states exist on every primary screen (`docs/empty-state-walkthrough.md`), but the 4-of-5 target needs the volunteer session in 6.2; no completion rate exists yet. |
+| NFR-05 | Not yet verified | Empty states exist on every primary screen (`docs/empty-state-walkthrough.md`), but the three-member internal walkthrough described in 6.2 has not been run yet; no completion rate exists. |
 | NFR-06 | Partly verified | The same client runs as Expo Web and reaches the API through one base URL (`client/lib/api.ts`); an arm64-v8a release APK (debug-signed) was built on 26 December (`03_Submission/Polaris_Team14_android.apk`) and installed/launched checks on a physical device are still pending. |
 | NFR-07 | Verified by inspection | Every query is scoped by the authenticated user id, uploads use multer `memoryStorage`, and provider calls happen only when the user triggers generation, solve or search; the cross-user cases exercise the scoping on documents, decks, cards, plans and community rows. |
 
-**Scope boundaries kept.** Offline storage, deck sharing in the community, and native push reminders were left out of scope in Section 2 and none was added: the community holds questions and answers only, the client requires a reachable API, and reminders are the due list on the home screen and review queue. Two requirements are delivered in code but rest on evidence thinner than the rest: FR-11 (photo solve) and the client-only parts of FR-06, FR-13 and FR-14, which have no automated cases because the client has no test runner; the pending Android checks in `docs/team-plan.md` §10 are the cheapest way to close the device half of that gap. The learner-model requirements (FR-16–FR-19) are backed by deterministic tests and API integration cases, but no student has yet been observed using the profile or the plan, so their value in real revision remains a hypothesis for the session in 6.2 to test.
+**Scope boundaries kept.** Offline storage, deck sharing in the community, and native push reminders were left out of scope in Section 2 and none was added: the community holds questions and answers only, the client requires a reachable API, and reminders are the due list on the home screen and review queue. Two requirements are delivered in code but rest on evidence thinner than the rest: FR-11 (photo solve) and the client-only parts of FR-06, FR-13 and FR-14, which have no automated cases because the client has no test runner; the pending Android checks in `docs/team-plan.md` §10 are the cheapest way to close the device half of that gap. The learner-model requirements (FR-16–FR-19) are backed by deterministic tests and API integration cases, but no student has yet been observed using the profile or the plan, so their value in real revision remains a hypothesis for the walkthrough in 6.2 to test.
 
 ## 6.4 Comparison with Anki and Quizlet
 
@@ -125,7 +125,7 @@ The comparison below is the team's judgement against stated criteria (the full c
 | Platforms and offline | 5 | 4 | 3 | Polaris runs on Expo Web and as an arm64-v8a Android APK (debug-signed, 26 December); no offline cache. |
 | Cost | 5 | 2 | 5 | Anki is free and open source; Polaris is free and the AI provider is optional and configurable. |
 
-The trade-off is explicit: Polaris is narrower than either product on scheduling depth and ecosystem, and stronger on locating what to revise inside the student's own material. The first is a design boundary (simplified scheduling, no deck market) rather than a defect to hide; the second is the claim the direction engine and mastery figures exist to support. The UX half of that claim, whether a new user actually follows the direction, is exactly what the session in 6.2 has to show.
+The trade-off is explicit: Polaris is narrower than either product on scheduling depth and ecosystem, and stronger on locating what to revise inside the student's own material. The first is a design boundary (simplified scheduling, no deck market) rather than a defect to hide; the second is the claim the direction engine and mastery figures exist to support. The UX half of that claim, whether a new user actually follows the direction, what the session in 6.2 has to show, with the internal-walkthrough limit noted there.
 
 ---
 
@@ -133,8 +133,8 @@ The trade-off is explicit: Polaris is narrower than either product on scheduling
 
 - 6.1 的数据来自 2026-12-21 13:01 UTC（北京时间 21:01）一次实测：`server/scripts/bench.ts`（本次新增）对副本库 `prisma/perf.db` 上以 4399 端口、AI 置空启动的后端跑 16 个接口 × 50 次（另各 5 次预热），800 次全部 2xx，最高 p95 为登录 66.7 ms。副本库测完已删，`dev.db` 与 `.env` 未动。该次测量早于 12-25 晚的 BKT/计划扩展，6.1.3 已写明 `/api/plan` 与 `POST /api/attempts` 的新 BKT 写入不在表内。
 - 表 6.1 原样取自脚本输出，只把数字统一到 1 位小数；重跑命令写在 `server/scripts/bench.ts` 文件头。样本库规模很小（2 篇提纲、2 个卡组 6+5 张卡），6.1.3 已把「回环、串行、单机、tsx、小数据集、无并发」六条限制全部写明，别让排版把这段删了。
-- 6.2 没有任何用户数据：不写完成率、不写时间、不写反馈原话；表 6.2 全格为「待测」，等 `docs/usability.md` 出来后替换并同步 NFR-05 状态（表 6.4）与 02-requirements 第 100 行的待补说明。
+- 6.2 没有任何用户数据：不写完成率、不写时间、不写反馈原话；表 6.2 全格为「待测」，等 `docs/usability-record.csv` 与 `docs/usability.md` 填好后替换并同步 NFR-05 状态（表 6.4）与 02-requirements 写作说明。口径已于 12-28 改为「小组 3 人内部走查（P1–P3，各开新账号，10 分钟五步）」，不再找外部试用者；6.2 已写明内部走查的熟悉度偏差，不把它写成独立用户研究。
 - 6.3 的 FR/NFR 状态逐条对照 02-requirements.md；12-26 已补 FR-16–FR-19 与 BKT/计划/跳过分享相关证据，并修正 FR-05/FR-09/FR-14/FR-15 的旧「无自动化用例」表述。表 6.4 的 NFR-06 已改为「APK 已打、真机走查未做」。
 - 6.4 的星级来自 `docs/evaluation.md`（12-12，C4 底稿；12-26 增补 BKT 与每日计划两行、APK 状态），已注明是小组按判据打分、不是用户研究。
-- 待人工回填：6.1 的 Android 真机/冷启动与 AI 调用 `durationMs`（需 key 与真机）、6.2 的 5 人测试；APK 已于 12-26 打出但真机走查未做。最终 PDF 的页面数为 36 页，高于团队计划的 20–25 页目标；若课程严格要求页数，可裁减测试用例明细表或数据库逐字段表。
+- 待人工回填：6.1 的 Android 真机/冷启动与 AI 调用 `durationMs`（需 key 与真机）、6.2 的小组 3 人内部走查（组员各跑一遍五步录进 `usability-record.csv`）；APK 已于 12-26 打出但真机走查未做。最终 PDF 的页面数为 37 页（12-28 口径改动后重排），高于团队计划的 20–25 页目标；若课程严格要求页数，可裁减测试用例明细表或数据库逐字段表。
 - 术语沿用前文：outline、deck、practice round（`attempts` 只作表名/字段）、direction engine、mastery、wrong answer、due、section、provider、fallback。

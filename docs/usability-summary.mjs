@@ -101,7 +101,8 @@ const rows = records.map((r) => {
 const n = rows.length;
 const completed = rows.filter((r) => r.complete).length;
 const within10 = rows.filter((r) => r.complete && r.within10).length;
-const pass = n > 0 && within10 / n >= 4 / 5;
+const pass = n === 3 && within10 === 3;
+if (n !== 3) warnings.push(`参与者应为小组 3 人（P1–P3），当前记录数 n=${n}`);
 const times = rows.map((r) => r.timeSec).filter((s) => s !== null).sort((a, b) => a - b);
 const median = times.length === 0 ? null : times.length % 2 ? times[(times.length - 1) / 2] : (times[times.length / 2 - 1] + times[times.length / 2]) / 2;
 const clarityVals = rows.map((r) => r.clarity).filter((c) => c !== null);
@@ -115,7 +116,7 @@ console.log(`完成全部 5 步（独立）：${completed}/${n}；10 分钟内�
 console.log(`首次看到方向耗时：中位数 ${median === null ? '—' : fmt(median)}，范围 ${times.length ? `${fmt(times[0])}–${fmt(times[times.length - 1])}` : '—'}`);
 console.log(`清晰度：均值 ${clarityMean === null ? '—' : clarityMean.toFixed(1)}，范围 ${clarityVals.length ? `${Math.min(...clarityVals)}–${Math.max(...clarityVals)}` : '—'}`);
 console.log(`最常卡点：${topBlock ? `${topBlock[0]}（${topBlock[1]} 人）` : '未记录'}`);
-console.log(`NFR-05 建议状态：${pass ? 'Verified' : 'Partially verified'}（目标 ≥4/5 且在 10 分钟内，按 4/5 算阈值）`);
+console.log(`NFR-05 建议状态：${pass ? 'Verified' : 'Partially verified'}（口径：小组 3 人内部走查，3/3 且均在 10 分钟内；报告里要注明不是独立用户研究）`);
 for (const step of STEPS) {
   const key = step[1];
   const yes = records.filter((r) => isYes(r[key])).length;
@@ -130,4 +131,4 @@ for (const r of rows) {
 }
 
 console.log('\n--- 6.2 正文数字 ---');
-console.log(`${within10}/${n} participants completed all five steps unaided within 10 minutes; median time to first direction ${median === null ? '—' : fmt(median)} (range ${times.length ? `${fmt(times[0])}–${fmt(times[times.length - 1])}` : '—'}); clarity mean ${clarityMean === null ? '—' : clarityMean.toFixed(1)} (range ${clarityVals.length ? `${Math.min(...clarityVals)}–${Math.max(...clarityVals)}` : '—'}).`);
+console.log(`${within10}/${n} team members (internal walkthrough) completed all five steps from a new account within 10 minutes; median time to first direction ${median === null ? '—' : fmt(median)} (range ${times.length ? `${fmt(times[0])}–${fmt(times[times.length - 1])}` : '—'}); clarity mean ${clarityMean === null ? '—' : clarityMean.toFixed(1)} (range ${clarityVals.length ? `${Math.min(...clarityVals)}–${Math.max(...clarityVals)}` : '—'}).`);
