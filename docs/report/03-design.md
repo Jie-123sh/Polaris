@@ -24,7 +24,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 │  Express 4 API (TypeScript strict)           │
 │  server/src/index.ts                         │
 │  middleware/  requireAuth · ApiError         │
-│  routes/      14 files, 43 endpoints         │
+│  routes/      14 files, 45 endpoints         │
 │  lib/         srs.ts (SM-2, pure)            │
 │  services/    ai/ (provider, outline,        │
 │               vision, search, fallback)      │
@@ -132,7 +132,7 @@ Session gating is handled in `client/app/_layout.tsx`. `AuthProvider` (`client/l
 | 12 | Practice round | `quiz/[deckId]/index` | Practice | One question at a time; multiple choice or fill in the blank; submit round | `GET /decks/:id`, `POST /attempts` |
 | 13 | Result | `quiz/[deckId]/result` | Practice | Accuracy, per-question correctness, expected answer, explanation, next due date | reads the stored result from `lastResult.ts` |
 | 14 | Review queue | `review` | Practice | Due cards across all decks, one by one | `GET /review/queue`, `POST /attempts` |
-| 15 | Photo solve | `solve` | Tools | Image to transcribed question, steps and answer; save as a deck | `POST /solve`, `POST /decks` |
+| 15 | Photo solve | `solve` | Tools | Photo or pasted image, cropped in the client; routed by content type to a layered question explanation, a candidate list for multiple questions, or note points with self-test cards; selected cards save to a new or existing deck | `POST /solve`, `POST /solve/text`, `POST /decks`, `POST /decks/:id/cards` |
 | 16 | Search | `search` | Tools | Search own outlines and cards; optional synthesised answer with citations; save or export | `POST /search`, `POST /documents` |
 | 17 | Practice entry | `practice` | Practice | Choose a deck to practise; links to photo solve | `GET /decks` |
 | 18 | Profile | `profile` | Account | Nickname, e-mail, totals, seven-day activity | `GET /stats`, `GET /auth/me` |

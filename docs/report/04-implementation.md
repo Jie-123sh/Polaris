@@ -24,7 +24,7 @@ This section describes how Polaris is built: the toolchain pinned in the two `pa
 | expo-router | `~6.0.0` | `client/package.json` | File-based navigation under `client/app/` |
 | expo-secure-store, expo-document-picker, expo-image-picker | `~15.0.0`, `~14.0.8`, `~17.0.11` | `client/package.json` | Token storage on native, file and camera/gallery pickers |
 
-Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 26 December that baseline was green: both type checks exited 0 and Vitest reported 7 files and 119 passing tests (10 for scheduling, 9 for document extraction, 8 for the direction engine, 4 for outline input chunking, 9 for multi-format export rendering, 12 for the BKT learner model and planner, and 67 boundary, flow, guest, account, learner-plan, skip/share and permission cases, including one that asserts the tests run with AI disabled).
+Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 28 December that baseline was green: both type checks exited 0 and Vitest reported 8 files and 124 passing tests (10 for scheduling, 9 for document extraction, 8 for the direction engine, 4 for outline input chunking, 9 for multi-format export rendering, 12 for the BKT learner model and planner, 3 for photo-result normalisation, and 69 boundary, flow, guest, account, learner-plan, skip/share and permission cases, including one that asserts the tests run with AI disabled).
 
 ## 4.2 Key technologies and why
 
@@ -185,7 +185,9 @@ Two presentation details live on the server because they need the data: for fill
 
 ### 4.3.6 Photographing a problem for explanation
 
-`POST /api/solve` accepts one image up to 8 MB (`server/src/routes/solve.ts`) and calls `analyzeImage()` in `server/src/services/ai/vision.ts`. When AI is enabled it asks the vision model (`AI_VISION_MODEL`) for `{ question, steps[], answer, knowledge[] }` with a 60-second timeout; on any error it falls back to local Tesseract OCR, whose single worker is created once per process and reused (initialisation of the Chinese model takes several seconds). OCR text is cleaned by joining spaces Tesseract inserts between Chinese characters. If neither path yields text the endpoint returns 422 `OCR_EMPTY`. The response carries `provider: "vision" | "ocr"` and `degraded`, and an OCR-only result has empty `steps` rather than invented ones. The same module provides `extractDocumentText()` for image-based material import, which uses a transcription prompt instead of the solving prompt so notes are not rewritten into questions.
+`POST /api/solve` accepts one image up to 8 MB (`server/src/routes/solve.ts`) with an optional `mode` (`auto`, `question` or `notes`) and calls `analyzeImage()` in `server/src/services/ai/vision.ts`; `POST /api/solve/text` takes 4–8,000 characters and calls `analyzeText()` on the same normaliser, so a corrected question or OCR text can be explained again without another upload. On the client, `client/app/solve.tsx` offers cropping before upload: `ImageCropper.tsx` draws a rectangle with four draggable corners over the picked image, `cropMath.ts` clamps it to the image (at least 6% per side) and maps it to pixel bounds, and `expo-image-manipulator` crops and re-encodes the photo with the longest side at most 1,600 px; pasted screenshots on web go through the same cropper.
+
+`normalizeSolve()` reads the reply into one of three content types. A `question` result carries up to three `hints`, up to eight `steps` as `{ title, detail }` (plain strings from older replies are wrapped with a numbered title), an `answer`, up to four `knowledge` items and `rawText`. A `multi_question` result adds a `candidates` list of at most ten labelled excerpts, and fewer than two candidates demote it to a single question. A `notes` result drops `hints`, `steps` and `answer`, keeps a short title, up to eight `summary.points` and up to `suggestedCards` passed through `sanitizeCard()` (self-test cards whose answer is too long for a blank are skipped). When AI is enabled the vision model (`AI_VISION_MODEL`) is asked for this JSON with a 60-second timeout; on any error the route falls back to local Tesseract OCR, whose single worker is created once per process and reused, cleans the spacing Tesseract inserts between Chinese characters, and — if a text model is configured — sends the OCR text through the same solve prompt so the result still carries an explanation (`ocrFallback: true`). Without a model the response has empty `steps` and `degraded: true`; if no text is recovered at all the endpoint returns 422 `OCR_EMPTY`. The client renders the three shapes through `SolveResultView.tsx` (layered reveal for questions, candidate picker for multiple questions, points and selectable cards for notes), and saves the selected cards either as a new deck (`POST /api/decks` with `cards`) or into an existing deck (`POST /api/decks/:id/cards`). The same module provides `extractDocumentText()` for image-based material import, which uses a transcription prompt instead of the solving prompt so notes are not rewritten into questions.
 
 ### 4.3.7 Community questions and accepted answers
 
@@ -242,7 +244,7 @@ Table 4.1 lists the files that carry rules or shared behaviour, with line counts
 | `server/src/middleware/error.ts` | 64 | `ApiError`, `wrap()`, mapping of `ApiError`, `MulterError`, `ZodError` and unknown errors to one JSON shape |
 | `server/src/lib/srs.ts` | 74 | Pure scheduling: `qualityFromAnswer()`, `scheduleReview()`, `isDue()`, easiness bounds |
 | `server/src/routes/auth.ts` | 217 | Register (allocates the 8-digit account), login by account/e-mail, guest mode, `/me`, nickname change, password change, account deletion with plan cleanup |
-| `server/src/routes/decks.ts` | 213 | Deck list/create/detail/delete, add questions, optional `kpId` filter, response mappers `deckToJson()`/`cardToJson()` |
+| `server/src/routes/decks.ts` | 269 | Deck list/create/detail/delete, add questions, deck creation from pre-built cards, adding selected cards to an existing deck, optional `kpId` filter, response mappers `deckToJson()`/`cardToJson()` |
 | `server/src/routes/outline.ts` | 104 | Upload filter and 20 MB limit, `POST /extract`, `POST /` outline generation |
 | `server/src/routes/documents.ts` | 275 | Outline CRUD, Markdown-to-text conversion, `POST /:id/practice` one-deck-per-outline rule and component extraction |
 | `server/src/routes/cards.ts` | 56 | Manual correction and deletion of an individual card |
@@ -252,16 +254,16 @@ Table 4.1 lists the files that carry rules or shared behaviour, with line counts
 | `server/src/routes/wrongItems.ts` | 86 | Wrong-answer list, resolve one, resolve all |
 | `server/src/routes/community.ts` | 213 | Questions, answers, accept transaction, owner-only delete |
 | `server/src/routes/search.ts` | 23 | Query validation (2–200 characters) and call to `searchMaterials()` |
-| `server/src/routes/solve.ts` | 32 | Image-only 8 MB upload and call to `analyzeImage()` |
+| `server/src/routes/solve.ts` | 52 | Image-only 8 MB upload with `mode` calling `analyzeImage()`; `POST /text` calls `analyzeText()` on 4–8,000 characters |
 | `server/src/routes/stats.ts` | 74 | Totals, 7-day daily series built in local time |
 | `server/src/routes/plan.ts` | 82 | Plan read/generate, daily budget and item skip |
 | `server/src/services/ai/provider.ts` | 91 | Card generation: retry loop, timeout, JSON extraction, fallback switch |
 | `server/src/services/ai/types.ts` | 45 | `draftCardSchema`, `aiResponseSchema`, `sanitizeCard()` |
 | `server/src/services/ai/fallback.ts` | 117 | Deterministic card generator used without a key or after model failure |
-| `server/src/services/ai/prompts.ts` | 131 | System and user prompts for cards, solve, outline and search |
+| `server/src/services/ai/prompts.ts` | 148 | System and user prompts for cards, solve (question and notes modes), outline and search |
 | `server/src/services/ai/outline.ts` | 243 | Outline generation, 45,000-character chunking and sentence-grouping fallback |
 | `server/src/services/ai/search.ts` | 313 | Retrieval, scoring, snippets, answer grounding and citation filter |
-| `server/src/services/ai/vision.ts` | 208 | Vision model call, Tesseract OCR worker, CJK spacing cleanup, 422 codes |
+| `server/src/services/ai/vision.ts` | 341 | Vision or text model call by mode, `normalizeSolve()` response shaping, Tesseract OCR worker, OCR-then-text fallback, CJK spacing cleanup, 422 codes |
 | `server/src/services/doc/read.ts` | 141 | `detectDocKind()`, PDF via pdfjs, DOCX/PPTX via JSZip, readable 422 errors |
 | `server/src/services/learner/bkt.ts` | 113 | Pure BKT update, parameters, level assessment and error classification |
 | `server/src/services/learner/kc.ts` | 380 | Component extraction (model/fallback), card tagging, lazy ensure helpers |
@@ -284,6 +286,9 @@ Table 4.1 lists the files that carry rules or shared behaviour, with line counts
 | `client/components/ui.tsx` | 323 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
 | `client/components/MarkdownBlocks.tsx` | 256 | Renders the diagrammatic outline blocks (lead, head, paragraph, table, cards, red box) |
 | `client/components/FolderIcon.tsx` | 46 | Shared subject-folder icon |
+| `client/components/SolveResultView.tsx` | 756 | Renders a solve result by content type: layered hints, steps and answer for questions, candidate picker for multiple questions, points and selectable self-test cards for notes |
+| `client/components/ImageCropper.tsx` | 295 | Four-corner drag crop over the chosen photo before upload, with confirm and full-image actions |
+| `client/lib/cropMath.ts` | 70 | Pure crop geometry: move and resize by corner, 6% minimum side, pixel crop mapping, upload downscaling bound |
 | `client/theme.ts` | 42 | Colour, spacing, radius and font-size tokens; no screen hard-codes values |
 
 Two implementation patterns repeat across the client and are worth naming. Every screen that fetches data keeps three explicit states — loading, error text, and content (often with an `Empty` branch) — using the shared components, so a failed request never leaves a blank page. The home screen and tabs use `useFocusEffect` rather than `useEffect` so returning from a practice round or an outline refreshes due counts and direction without a manual reload.
@@ -293,9 +298,9 @@ Two implementation patterns repeat across the client and are worth naming. Every
 ## 写作说明（给组内看，不进报告）
 
 - 核对基线（2026-12-26）：`server/package.json`、`client/package.json`、`client/app.json`；`server/src/index.ts`、`env.ts`、`db.ts`、`middleware/auth.ts`、`middleware/error.ts`、`lib/srs.ts`、全部 14 个路由文件、`services/ai/`（provider、types、fallback、prompts、outline、search、vision）、`services/doc/read.ts`、`services/export.ts`、`services/outlineDoc.ts`、`services/learner/`（bkt、engine、kc、planner）；`client/lib/api.ts`、`auth.tsx`、`doc.ts`、`outlineDoc.ts`、`shareCard.ts`、`lastResult.ts`、`components/ui.tsx`、`components/MarkdownBlocks.tsx`、`components/FolderIcon.tsx`、`theme.ts`、`app/(tabs)/index.tsx`、`app/quiz/[deckId]/index.tsx`、`result.tsx`、`app/library/new.tsx`。运行环境版本为当机实测（Node 22.23.4 / npm 10.9.9）；Vitest 解析版本 2.1.9。
-- 表 4.1/4.2 的 45 行行数于 2026-12-27 用 `wc -l` 按当前源码重算了一遍（不含测试），其中 30 行与 12-26 的旧值差 1～17 行（最大是 `services/learner/planner.ts` 227→244、`routes/library.ts` 329→339、`services/learner/bkt.ts` 102→113）；只统计源码行，若后续改动代码，定稿前再重算。
+- 表 4.1/4.2 的 48 行行数于 2026-12-28 按当前源码重算（不含测试）：12-27 已重算过一遍（当时 45 行，其中 30 行与 12-26 旧值差 1～17 行），12-28 补入 12-27 新增的 `SolveResultView.tsx` / `ImageCropper.tsx` / `cropMath.ts` 3 个客户端文件，并把改过的 `routes/decks.ts`、`routes/solve.ts`、`services/ai/prompts.ts`、`services/ai/vision.ts` 更新到当前行数；若后续改动代码，定稿前再重算。
 - 4.3.3 已如实写明客户端暂未传 `usedExplanation`（quality=4 分支目前只被单测覆盖）；若提交前补上该参数，需同步改这一句和第 5 节测试说明。
 - 4.3.1 的伪代码块和 4.3.4 的分支表可直接排版；若需要流程图，建议用 draw.io 画一张「材料 → 提纲 → 卡组 → 练习 → 方向」总图替换 4.3.1 的代码块，编号 4.1。
 - 未写任何未实测内容：性能（P95、冷启动）、可用性测试、APK 与真机表现仍留第 6 节；如后续测了，只回填第 6 节，不动本节。
 - 术语沿用 01–03：outline、deck、practice round（不写 attempt，除非指表名/字段）、direction engine、mastery、wrong answer、due、section；`documents` 只作表名，产品对象一律写 outline（或 document，仅指存储记录时）。
-- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 7 文件 119 例全过（测试 setup 强制关闭 AI，不联网）；`client` 下 `npx tsc --noEmit` 退出 0。用例数演进：34/3 文件（12-24 前）→ 62/4（12-24 补主链路/方向/社区）→ 65（12-25 早加游客 3 例）→ 67（12-25 午加超长材料 2 例）→ 76/5（12-25 下午加多格式导出）→ 79（12-25 加图解提纲分段）→ 119/7（12-25 晚加学习者测试 12 例、导出与提纲测试增至 9/4 例、`boundary.test.ts` 增至 67 例）；端点 39 → 43（新增 `/plan` 3 个端点与 `POST /review/skip` 1 个；游客与数字账号已在 39 端点版本内）。
+- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 8 文件 124 例全过（测试 setup 强制关闭 AI，不联网）；`client` 下 `npx tsc --noEmit` 退出 0。用例数演进：34/3 文件（12-24 前）→ 62/4（12-24 补主链路/方向/社区）→ 65（12-25 早加游客 3 例）→ 67（12-25 午加超长材料 2 例）→ 76/5（12-25 下午加多格式导出）→ 79（12-25 加图解提纲分段）→ 119/7（12-25 晚加学习者测试 12 例、导出与提纲测试增至 9/4 例、`boundary.test.ts` 增至 67 例）→ 124/8（12-27 加 `vision.test.ts` 3 例、`boundary.test.ts` 增至 69 例）；端点 39 → 43（新增 `/plan` 3 个端点与 `POST /review/skip` 1 个）→ 45（新增 `POST /decks/:id/cards` 与 `POST /solve/text`）。

@@ -43,7 +43,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 | 错题本 | 答错自动收录，累计错误次数；这些错题反过来喂给「复习方向」 |
 | 间隔重复 | SM-2 简化版，按对错调整下次出现的间隔 |
 | 学习统计 | 提纲数、题目数、正确率、最近 7 天答题量 |
-| 拍照解题 | 拍一张题或从相册选，识别题干后给分步讲解，可一键存成复习卡 |
+| 拍照解题 | 拍照或从相册选（可四角拖拽裁剪，Web 也可粘贴截图），按题目 / 笔记自动分流：题目给「提示 → 分步 → 答案」分层讲解，多题先选题再讲，笔记拆成要点与自测卡；勾选的卡可存成新卡组或直接写进已有卡组 |
 | AI 检索 | 在自己的提纲与题目里检索，配了模型就给出带出处编号的答案 |
 | 文档导出 | 提纲与检索结果导出 Markdown / Word（.docx）/ PDF / 纯文本（.txt） |
 | 社区问答 | 发帖提问、回答、提问者采纳，支持按待解决/我的提问筛选与关键词搜索 |
@@ -64,7 +64,7 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 | AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
 | OCR | tesseract.js（chi_sim + eng） | 没配视觉模型时兜底，只取文字不给讲解 |
 | 图片上传 | multer（内存存储） | 图片不落盘不入库，用完即回收 |
-| 测试 | Vitest | 7 个测试文件 119 例：SM-2、BKT 与计划排程纯函数、文档解析、复习方向七条规则、导出渲染、提纲分段与清洗、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号登录 / 跳过撤销、优先补测与分享 |
+| 测试 | Vitest | 8 个测试文件 124 例：SM-2、BKT 与计划排程纯函数、文档解析、复习方向七条规则、导出渲染、提纲分段与清洗、拍照结果归一化、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号登录 / 跳过撤销、优先补测与分享 |
 
 ## 目录结构
 
@@ -95,7 +95,7 @@ Polaris/
 ├── server/                    # Express API
 │   ├── prisma/schema.prisma   # 13 张表，可直接生成 ER 图
 │   └── src/
-│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline / search / documents / library / community / plan（14 文件 43 端点）
+│       ├── routes/            # auth / decks / cards / attempts / review / wrongItems / stats / solve / outline / search / documents / library / community / plan（14 文件 45 端点）
 │       ├── services/ai/       # provider / prompts / fallback / vision / outline / search / types
 │       ├── services/learner/  # 知识点抽取与打标 kc.ts、BKT 掌握度 bkt.ts、计划排程 planner.ts、编排 engine.ts
 │       ├── lib/srs.ts         # SM-2 纯函数
@@ -151,7 +151,7 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 
 ## 接口一览
 
-统一前缀 `/api`，除注册、登录、游客外都需要 `Authorization: Bearer <token>`。下表 43 个端点，另有健康检查 `GET /api/health`。
+统一前缀 `/api`，除注册、登录、游客外都需要 `Authorization: Bearer <token>`。下表 45 个端点，另有健康检查 `GET /api/health`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -167,6 +167,7 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | GET | `/decks/:id` | 卡组详情（含全部题目；支持 `?kpId=` 只取某个知识点的题） |
 | DELETE | `/decks/:id` | 删除卡组 |
 | POST | `/decks/:id/generate` | 追加题目 |
+| POST | `/decks/:id/cards` | 把拍照页勾选的自测卡直接写进已有卡组（1–20 张，校验卡组归属） |
 | PATCH | `/cards/:id` | 修改题干 / 选项 / 答案 / 解析 |
 | DELETE | `/cards/:id` | 删除单题 |
 | POST | `/attempts` | 交卷：判分 + 更新间隔 + 记错题 + 更新 BKT 知识点掌握度与错因（返回 `kpUpdates`）；支持 `skippedCardIds` 登记跳过题（不占分母不判错，累加对应知识点 `skippedCount` 待补测，全跳过时 `attempt: null`） |
@@ -176,7 +177,8 @@ Android 模拟器用 `http://10.0.2.2:4000/api`。
 | POST | `/wrong-items/:id/resolve` | 标记已掌握 |
 | POST | `/wrong-items/resolve-all` | 一键清空未掌握的错题 |
 | GET | `/stats` | 学习统计 |
-| POST | `/solve` | 上传题目图片（multipart），返回题干 / 分步讲解 / 答案 / 知识点 |
+| POST | `/solve` | 上传图片（multipart，可带 `mode`: `auto` / `question` / `notes`），按题目 / 多题 / 笔记分流返回分层讲解、笔记要点或自测卡 |
+| POST | `/solve/text` | 传 `{ text, mode }` 对改过的题干、OCR 文字或选中的子题直接讲解，不用重传图片 |
 | POST | `/outline` | 传 `text` 或 `deckId`，把材料归纳成「章节 → 要点」 |
 | POST | `/outline/extract` | 上传讲义抽文字（PDF / DOCX / PPTX 本地解析，图片走视觉模型）；旧版 `.doc` / `.ppt` 返回 400 提示另存 |
 | GET | `/library` | 个人提纲库：按科目分组，每篇带题目数、正确率、到期数、掌握度 |
@@ -262,8 +264,8 @@ AI 返回的 JSON 必须通过 zod 校验，失败重试或降级（抽知识点
 
 | 条件 | 走法 | 返回 |
 |---|---|---|
-| 配了 `AI_VISION_MODEL` | 图片转 base64 交给多模态模型 | 题干 + 分步讲解 + 答案 + 知识点 |
-| 没配或调用失败 | tesseract.js 本地 OCR（语言包 30MB，首次自动下载到 `server/.ocr/`） | 只有题干，`degraded: true` |
+| 配了 `AI_VISION_MODEL` | 客户端先裁剪压缩，再转 base64 交给多模态模型；`mode` 可传 `auto` / `question` / `notes` | 题目：题干 + 提示 + 分步讲解 + 答案；多题：候选列表；笔记：要点摘要 + 自测卡 |
+| 没配或调用失败 | tesseract.js 本地 OCR（语言包 30MB，首次自动下载到 `server/.ocr/`）；文本模型可用时再用 OCR 文字补讲解（`ocrFallback: true`） | 无文本模型时只有题干，`degraded: true` |
 
 图片走内存，不写盘也不入库：只保留识别出的文字，省存储也避开隐私问题。DeepSeek 的 chat 模型不支持读图，要讲解得换成 glm-4v / qwen-vl 这类多模态模型。
 
@@ -305,7 +307,7 @@ cd server
 npm test
 ```
 
-共 7 个测试文件 119 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/learner.test.ts`（12 例）覆盖 BKT 增减单调性、蒙对信息增量、掌握门槛、错因分类、计划日预算不超与先修隔天排程、跳过优先补测且已掌握不排、降级抽知识点与题目打标；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`src/services/ai/outline.test.ts`（4 例）覆盖提纲分段与清洗；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（67 例）覆盖空库、跨用户越权与无 token、注册登录改密注销、游客模式、长材料、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限，以及 TC-L01～L07 学习者画像与计划全链路、AC-01～05 数字账号分配与登录，以及 SK-01～07 / SH-01 复习顺延与撤销、计划任务顺延不丢失与越权拦截、练习跳过不占分母但自动排优先补测、一键分享发帖可见。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
+共 8 个测试文件 124 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/learner.test.ts`（12 例）覆盖 BKT 增减单调性、蒙对信息增量、掌握门槛、错因分类、计划日预算不超与先修隔天排程、跳过优先补测且已掌握不排、降级抽知识点与题目打标；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`src/services/ai/outline.test.ts`（4 例）覆盖提纲分段与清洗；`src/services/ai/vision.test.ts`（3 例）覆盖拍照结果归一化（笔记不再把长原文塞进题干、旧格式 steps 包成对象、提示词要求分层输出）；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（69 例）覆盖空库、跨用户越权与无 token、注册登录改密注销、游客模式、长材料、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限，以及 TC-L01～L07 学习者画像与计划全链路、AC-01～05 数字账号分配与登录，以及 SK-01～07 / SH-01 复习顺延与撤销、计划任务顺延不丢失与越权拦截、练习跳过不占分母但自动排优先补测、一键分享发帖可见，以及拍照卡直接写进卡组与 `/solve/text` 的越权 / 降级守卫。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 
@@ -326,12 +328,12 @@ npm test
 
 | 交付物 | 文件 | 说明 |
 |---|---|---|
-| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿，28 December 2026 按小组 3 人内部走查口径改可用性一节后重排（37 页）；正文对应 13 张表 / 43 端点 / 119 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
+| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿，28 December 2026 按最新代码同步拍照分流、接口与测试数并改可用性口径后重排（38 页）；正文对应 13 张表 / 45 端点 / 124 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
 | Android APK | [03_Submission/Polaris_Team14_android.apk](03_Submission/Polaris_Team14_android.apk) | arm64-v8a release 构建（debug 签名）；内置后端地址 `http://192.168.1.101:4000/api`，换网络时用 `EXPO_PUBLIC_API_URL` 重新打包 |
 | 演示视频 | [demo.mp4](demo.mp4) | 约 1 分钟，Expo Web 实跑录屏 + 中文字幕 |
 | 界面截图 | [docs/screenshots/](docs/screenshots/) | 首页 / 我的库 / 答题 / 社区，1280×900 |
 
-报告用到的 119 例测试与 43 个端点均在 2026-12-26 实跑通过；仍待人工完成的事项是小组 3 人内部可用性走查与 Android 真机走查。最终提交包已在本地生成：`03_Submission/CS385_final_project_team14_MU_832404116_832404104_832404103.zip`（约 49 MB，含代码、docs、报告 PDF、APK 与演示视频；未入 Git，按课程要求上传 Moodle）。
+报告用到的 124 例测试与 45 个端点已于 2026-12-28 实跑通过；仍待人工完成的事项是小组 3 人内部可用性走查与 Android 真机走查。最终提交包已在本地生成：`03_Submission/CS385_final_project_team14_MU_832404116_832404104_832404103.zip`（约 49 MB，含代码、docs、报告 PDF、APK 与演示视频；未入 Git，按课程要求上传 Moodle）。
 
 ## 团队分工
 

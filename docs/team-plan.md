@@ -26,10 +26,10 @@
 | 模块 | 状态 | 证据 |
 |---|---|---|
 | 数据库 | 13 张表，7 个 Prisma 迁移 | `server/prisma/schema.prisma` |
-| 后端 | 43 个 REST 接口（另 `GET /api/health`），zod 校验，统一错误格式 | `server/src/routes/` 14 个路由文件 |
+| 后端 | 45 个 REST 接口（另 `GET /api/health`），zod 校验，统一错误格式 | `server/src/routes/` 14 个路由文件 |
 | 前端 | 22 个页面（`client/app/` 24 个 tsx 含 2 个 `_layout`），Expo Router 文件路由 | `client/app/` |
 | SM-2 排期 | 纯函数 + 10 个 Vitest 用例 | `server/src/lib/srs.ts` |
-| 自动化测试 | 7 个测试文件 119 例：SM-2、BKT 与计划排程、文档解析、复习方向七条规则、多格式导出、提纲分段、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号 / 跳过与分享 | `server/tests/`、`server/src/lib/srs.test.ts` |
+| 自动化测试 | 8 个测试文件 124 例：SM-2、BKT 与计划排程、文档解析、复习方向七条规则、多格式导出、提纲分段、拍照结果归一化、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号 / 跳过与分享 | `server/tests/`、`server/src/lib/srs.test.ts` |
 | AI 层 | OpenAI 兼容调用、vision、提纲、检索，无 key 自动降级 | `server/src/services/ai/` |
 | 复习方向引擎 | 按个人数据排序，输出理由、薄弱点、小节名 | `server/src/routes/library.ts` |
 | 类型检查 | 前后端 `tsc --noEmit` 均 0 报错 | — |
@@ -365,7 +365,7 @@
 | README（说明 + 启动步骤） | 全员 | ✅ 文字完成，截图、视频与交付物链接已补 |
 | 4 张界面截图 | B | ✅ `docs/screenshots/`（2026-12-26，1280×900） |
 | 1-3 分钟演示视频 | B | ✅ `demo.mp4`（62.8 秒，带中文字幕） |
-| Final Report PDF（七节，20-25 页） | C | ✅ `03_Submission/CS385_Final_Report_Team14.pdf`（37 页；超出 20-25 页目标，内容为最新全量版） |
+| Final Report PDF（七节，20-25 页） | C | ✅ `03_Submission/CS385_Final_Report_Team14.pdf`（38 页；超出 20-25 页目标，内容为最新全量版） |
 | 对比评估（vs Anki / Quizlet） | C | ✅ `docs/evaluation.md` 与报告 6.4（含 BKT/每日计划两行） |
 | 小组 3 人可用性走查记录 | C | ⬜ 待组员各跑一遍（P1–P3，新账号），`docs/usability-kit.md` 协议、`usability-record-template.csv` 与 `usability-summary.mjs` 已备好 |
 | 可安装 APK | A | ✅ `03_Submission/Polaris_Team14_android.apk`（arm64-v8a release，debug 签名） |
