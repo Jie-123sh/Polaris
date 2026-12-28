@@ -62,9 +62,9 @@ Polaris 是北极星，也不是题库。每个人把自己课件、笔记、讲
 | 校验 | zod | 请求体与 AI 返回都过 schema |
 | 认证 | jsonwebtoken + bcryptjs | Bearer token，密码 10 轮加盐 |
 | AI | OpenAI 兼容协议（默认 DeepSeek） | 只依赖 fetch，换供应商改环境变量 |
-| OCR | tesseract.js（chi_sim + eng） | 没配视觉模型时兜底，只取文字不给讲解 |
+| OCR | tesseract.js（chi_sim + eng） | 未配 `AI_VISION_MODEL` 时直接走本地 OCR，文本模型可用时再补讲解/拆卡 |
 | 图片上传 | multer（内存存储） | 图片不落盘不入库，用完即回收 |
-| 测试 | Vitest | 8 个测试文件 124 例：SM-2、BKT 与计划排程纯函数、文档解析、复习方向七条规则、导出渲染、提纲分段与清洗、拍照结果归一化、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号登录 / 跳过撤销、优先补测与分享 |
+| 测试 | Vitest | 8 个测试文件 127 例：SM-2、BKT 与计划排程纯函数、文档解析、复习方向七条规则、导出渲染、提纲分段与清洗、拍照结果归一化、接口边界 / 主链路 / 权限 / 画像计划 / 数字账号登录 / 跳过撤销、优先补测与分享 |
 
 ## 目录结构
 
@@ -264,10 +264,10 @@ AI 返回的 JSON 必须通过 zod 校验，失败重试或降级（抽知识点
 
 | 条件 | 走法 | 返回 |
 |---|---|---|
-| 配了 `AI_VISION_MODEL` | 客户端先裁剪压缩，再转 base64 交给多模态模型；`mode` 可传 `auto` / `question` / `notes` | 题目：题干 + 提示 + 分步讲解 + 答案；多题：候选列表；笔记：要点摘要 + 自测卡 |
-| 没配或调用失败 | tesseract.js 本地 OCR（语言包 30MB，首次自动下载到 `server/.ocr/`）；文本模型可用时再用 OCR 文字补讲解（`ocrFallback: true`） | 无文本模型时只有题干，`degraded: true` |
+| 显式配了 `AI_VISION_MODEL` 且视觉供应商参数齐全 | 图片转 base64 交给多模态模型（支持单独配 `AI_VISION_BASE_URL` / `AI_VISION_API_KEY`，例如文本用 DeepSeek、读图用智谱 `glm-4v-flash`） | 单题分层提示/步骤/答案、多题候选、笔记要点与自测卡（`provider: 'vision'`） |
+| 没配 `AI_VISION_MODEL` 或调用失败 | **直接走** tesseract.js 本地 OCR（不再拿 `deepseek-chat` 白跑一次读图报错）；提取文字后用文本模型补讲解/拆卡 | 带讲解的完整结果（`ocrFallback: true`）；无文本模型时只有文字，`degraded: true` |
 
-图片走内存，不写盘也不入库：只保留识别出的文字，省存储也避开隐私问题。DeepSeek 的 chat 模型不支持读图，要讲解得换成 glm-4v / qwen-vl 这类多模态模型。
+OCR 语言包缓存统一放在 `server/.ocr/`：若目录里预置了 `.traineddata.gz` 会自动原地解压成缓存（零下载）；全新机器没有缓存时，首次 OCR 自动从 tesseract.js 默认 CDN 下载并写入 `.ocr/`，之后离线也能用。演示或评审前建议先在本机跑通一次拍照，确保语言包已缓存。
 
 ### 检索怎么做的
 
@@ -307,7 +307,7 @@ cd server
 npm test
 ```
 
-共 8 个测试文件 124 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/learner.test.ts`（12 例）覆盖 BKT 增减单调性、蒙对信息增量、掌握门槛、错因分类、计划日预算不超与先修隔天排程、跳过优先补测且已掌握不排、降级抽知识点与题目打标；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`src/services/ai/outline.test.ts`（4 例）覆盖提纲分段与清洗；`src/services/ai/vision.test.ts`（3 例）覆盖拍照结果归一化（笔记不再把长原文塞进题干、旧格式 steps 包成对象、提示词要求分层输出）；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（69 例）覆盖空库、跨用户越权与无 token、注册登录改密注销、游客模式、长材料、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限，以及 TC-L01～L07 学习者画像与计划全链路、AC-01～05 数字账号分配与登录，以及 SK-01～07 / SH-01 复习顺延与撤销、计划任务顺延不丢失与越权拦截、练习跳过不占分母但自动排优先补测、一键分享发帖可见，以及拍照卡直接写进卡组与 `/solve/text` 的越权 / 降级守卫。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
+共 8 个测试文件 127 例：`src/lib/srs.test.ts`（10 例）覆盖 SM-2 的四个分支、难度因子上下限、状态缺字段时的默认值；`tests/learner.test.ts`（12 例）覆盖 BKT 增减单调性、蒙对信息增量、掌握门槛、错因分类、计划日预算不超与先修隔天排程、跳过优先补测且已掌握不排、降级抽知识点与题目打标；`tests/doc.test.ts`（9 例）覆盖 docx / pptx 解析与坏文件 422；`tests/export.test.ts`（9 例）覆盖导出渲染与图解块往返；`src/services/ai/outline.test.ts`（4 例）覆盖提纲分段与清洗；`src/services/ai/vision.test.ts`（6 例）覆盖拍照结果归一化（3 例：笔记清洗、旧格式 steps 转换、提示词契约）与视觉配置/OCR 缓存（3 例：未配视觉模型直接走 OCR、独立视觉供应商参数、语言包 gz 原地解压缓存）；`tests/direction.test.ts`（8 例）覆盖复习方向引擎 `planFor()` 的七条规则与两个边界值；`tests/boundary.test.ts`（69 例）覆盖空库、跨用户越权与无 token、注册登录改密注销、游客模式、长材料、从提纲出题到交卷看方向的完整主链路、社区采纳与删帖权限，以及 TC-L01～L07 学习者画像与计划全链路、AC-01～05 数字账号分配与登录，以及 SK-01～07 / SH-01 复习顺延与撤销、计划任务顺延不丢失与越权拦截、练习跳过不占分母但自动排优先补测、一键分享发帖可见，以及拍照卡直接写进卡组与 `/solve/text` 的越权 / 降级守卫。涉及数据库的测试在独立的 `prisma/test.db` 上跑，环境强制关闭 AI。
 
 ## 截图与演示
 
@@ -328,12 +328,12 @@ npm test
 
 | 交付物 | 文件 | 说明 |
 |---|---|---|
-| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿，28 December 2026 按最新代码同步拍照分流、接口与测试数并改可用性口径后重排（38 页）；正文对应 13 张表 / 45 端点 / 124 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
+| Final Report（PDF） | [03_Submission/CS385_Final_Report_Team14.pdf](03_Submission/CS385_Final_Report_Team14.pdf) | 26 December 2026 定稿，28 December 2026 按最新代码同步拍照分流、接口与测试数并改可用性口径后重排（38 页）；正文对应 13 张表 / 45 端点 / 127 例，含 4 张界面截图、ER 图、目录与页码；报告 Markdown 源在 `docs/report/`，重排脚本见 [`docs/report/pdf-build/README.md`](docs/report/pdf-build/README.md) |
 | Android APK | [03_Submission/Polaris_Team14_android.apk](03_Submission/Polaris_Team14_android.apk) | arm64-v8a release 构建（debug 签名）；内置后端地址 `http://192.168.1.101:4000/api`，换网络时用 `EXPO_PUBLIC_API_URL` 重新打包 |
 | 演示视频 | [demo.mp4](demo.mp4) | 约 1 分钟，Expo Web 实跑录屏 + 中文字幕 |
 | 界面截图 | [docs/screenshots/](docs/screenshots/) | 首页 / 我的库 / 答题 / 社区，1280×900 |
 
-报告用到的 124 例测试与 45 个端点已于 2026-12-28 实跑通过；仍待人工完成的事项是小组 3 人内部可用性走查与 Android 真机走查。最终提交包已在本地生成：`03_Submission/CS385_final_project_team14_MU_832404116_832404104_832404103.zip`（约 49 MB，含代码、docs、报告 PDF、APK 与演示视频；未入 Git，按课程要求上传 Moodle）。
+报告用到的 127 例测试与 45 个端点已于 2026-12-28 实跑通过；仍待人工完成的事项是小组 3 人内部可用性走查与 Android 真机走查。最终提交 zip 打包在外层提交目录 `02_Project_Code/`（含代码、docs、`.git` 历史、`README.md` 与 `demo.mp4`，不含 APK、`.env` 密钥与本地数据库，可用 `python scripts/pack-submission.py` 一键按最新代码重打）。仓库内 `03_Submission/` 单独存放报告 PDF 与演示 APK（APK 内置构建时的局域网 IP，换网络真机演示请用 Expo Go + `EXPO_PUBLIC_API_URL`）。
 
 ## 团队分工
 

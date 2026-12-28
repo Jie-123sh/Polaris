@@ -3,7 +3,7 @@
 来源：作业说明 Grading Rubric（PDF 第 13-15 页）。每完成一项把状态改成 ✅ 并加一句证据（文件路径 / 截图名 / 测试结果）。
 
 状态说明：✅ 已有代码 / 测试 / 文档证据，可自动核对；🟡 部分完成或证据待人工补；⬜ 未满足。
-最后核对：2026-12-28（测试 8 文件 124 例全过，前后端 `tsc --noEmit` 均 exit 0；页面数按 `client/app/` 24 个 tsx 重数为 22 页；报告表 4.1/4.2 行数按当前源码重算）。
+最后核对：2026-12-28（测试 8 文件 127 例全过，前后端 `tsc --noEmit` 均 exit 0；页面数按 `client/app/` 24 个 tsx 重数为 22 页；报告表 4.1/4.2 行数按当前源码重算）。
 
 ## Functionality — 25 分
 
@@ -13,7 +13,7 @@
 | 注册与登录可用 | 5 | ✅ | `client/app/(auth)/login.tsx`、`register.tsx`；`server/src/routes/auth.ts` 7 个端点；`server/tests/helpers.ts` 的 `registerUser` 走真实 `POST /auth/register`，用例沿用返回 token 调受保护接口 |
 | 前端正确调用后端 | 5 | ✅ | `client/lib/api.ts` 统一前缀与 `Bearer` token；页面均经它取数；`docs/report/04-implementation.md` 4.4 组件表 |
 | 数据写入并从数据库读取 | 5 | ✅ | `server/prisma/schema.prisma` 13 个 model；`server/tests/boundary.test.ts`（材料入库后回读）、`server/tests/doc.test.ts`、`GET /documents/:id`；`docs/report/03-design.md` 3.4 |
-| 核心功能符合预期 | 5 | 🟡 | 124 例自动测试全过，含 API 级主链路（注册 → 提纲 → 出题 → 交卷 → 错题 → 复习方向，TC-I06–I14）、BKT/计划/数字账号/跳过分享用例与 16 个非 AI 接口各 50 次基准（`docs/report/06-evaluation.md` 表 6.1）；真实界面走查与演示视频已补（`docs/screenshots/`、`demo.mp4`），Android APK 已产出（`03_Submission/Polaris_Team14_android.apk`），真机全流程走查待人工 |
+| 核心功能符合预期 | 5 | 🟡 | 127 例自动测试全过，含 API 级主链路（注册 → 提纲 → 出题 → 交卷 → 错题 → 复习方向，TC-I06–I14）、BKT/计划/数字账号/跳过分享用例与 16 个非 AI 接口各 50 次基准（`docs/report/06-evaluation.md` 表 6.1）；真实界面走查与演示视频已补（`docs/screenshots/`、`demo.mp4`），Android APK 已产出（`03_Submission/Polaris_Team14_android.apk`），真机全流程走查待人工 |
 
 ## Technical Implementation — 30 分
 
