@@ -23,7 +23,7 @@
 | 账号 | 每位参与者用**新邮箱现场注册**（流程第 1 步就是注册）；提前确保后端数据库里没有该邮箱 |
 | 备用材料 | 准备 1 段约 400–800 字的英文/中文课程笔记（纯文本）和 1 个 1–2 页的 PDF，放桌面；参与者没带自己材料时用这个 |
 | 计时 | 手机秒表或电脑计时器，从主持人说 "Please begin" 开始 |
-| 记录 | 打印或打开 `usability-record-template.csv`（每人一行）+ 一份本文件第 6 节的单人记录表 |
+| 记录 | 打印或打开 `usability-record-template.csv`，复制成 `docs/usability-record.csv`（每人一行）+ 一份本文件第 6 节的单人记录表 |
 | 知情同意 | 第 4 节一段话，读出或让对方看；同意后再开始 |
 | AI Key | 不配 Key 也能跑（走规则降级）；为保证每次结果一致，测试时**可以不配** `AI_API_KEY`，在记录里写明 "fallback (no AI key)" 即可 |
 
@@ -119,6 +119,14 @@ Clarity (1–5)：__
 | 卡点 | 按步骤归类，选 1–2 条代表性原话（引号逐字） | Table 6.2 "Blocking point"、6.2 正文 |
 | 清晰度 | 各参与者评分的均值 + 范围（如 "mean 3.8, range 3–5"） | Table 6.2 "Clarity (1–5)"、6.2 正文 |
 
+测完一场就在 `docs/usability-record.csv`（由 `usability-record-template.csv` 复制，不覆盖模板）里加一行，5 场填完后在 `02_Workspace/` 下运行：
+
+```
+node docs/usability-summary.mjs
+```
+
+脚本只读 CSV、不改任何文件，直接打印：人数、完成率、每步独立完成数、首次看到方向耗时的中位数与范围、清晰度均值与范围、最常卡点、NFR-05 建议状态、Table 6.2 可粘贴行和 6.2 正文那句英文数字；字段缺失或 `steps_unaided_of_5` 与五步不一致时会给出提醒。它只是算数工具，结果仍按第 7 节口径人工核对后再写进报告。
+
 **NFR-05 怎么写：**
 
 - 4/5 及以上独立完成且都在 10 分钟内 → `Verified`，6.2 写完成率、中位耗时、主要卡点与原话。
@@ -129,7 +137,8 @@ Clarity (1–5)：__
 
 ## 8. 测完回填清单（逐项打勾）
 
-- [ ] 新建 `docs/usability.md`：表头 + 每位参与者一行（代号 P1…） + 原话引用 + 汇总数字；开头注明测试日期、平台、是否配 AI key。
+- [ ] 复制 `docs/usability-record-template.csv` 为 `docs/usability-record.csv`（模板保留不动），5 场记录逐行填完，运行 `node docs/usability-summary.mjs` 得到汇总数字。
+- [ ] 按第 9 节骨架新建或补全 `docs/usability.md`：表头 + 每位参与者一行（代号 P1…） + 原话引用 + 汇总数字；开头注明测试日期、平台、是否配 AI key。
 - [ ] `docs/report/06-evaluation.md` 6.2 第 1 段：把 "No usability session has taken place yet…" 换成实际人数、完成率、耗时、清晰度；保留"未做 Android 真机"之类仍属实的保留项。
 - [ ] 同文件 Table 6.2：把 `P1–P5 | 待测 | 待测 | 待测 | 待测` 换成每位参与者一行（`| P1 | 4/5 | 4:10 | 卡在第 3 步，原话 "…" | 4 |`）。
 - [ ] 同文件 6.3 / Table 6.4 的 NFR-05 行：按第 7 节规则改 Status 与 Basis，指向 `docs/usability.md` 与 Table 6.2。
