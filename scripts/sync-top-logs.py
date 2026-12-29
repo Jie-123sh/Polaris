@@ -20,8 +20,6 @@ DEST = PROJECT / "04_Logs"
 SRC_LOGS = ROOT / "docs" / "logs"
 SRC_REPORT_MD = ROOT / "docs" / "report"
 SRC_FINAL_PDF = ROOT / "03_Submission" / "CS385_Final_Report_Team14.pdf"
-SRC_PROGRESS = PROJECT / "03_Submission" / "00_Progress_Report_Archive"
-SRC_INDIVIDUAL = PROJECT / "03_Submission" / "07_Individual_Reports"
 
 
 def reset_dir(path: Path) -> None:
@@ -54,8 +52,7 @@ def main() -> int:
     counts["final"] = copy_dir(SRC_REPORT_MD, DEST / "reports" / "final", "*.md")
     shutil.copy2(SRC_FINAL_PDF, DEST / "reports" / "final" / "CS385_Final_Report_Team14.pdf")
     counts["final"] += 1
-    counts["progress"] = copy_dir(SRC_PROGRESS, DEST / "reports" / "progress")
-    counts["individual"] = copy_dir(SRC_INDIVIDUAL, DEST / "reports" / "individual")
+    # progress/ 与 individual/ 已从 03_Submission 迁到这里，是唯一副本，不再从别处覆盖
 
     daily = DEST / "daily"
     worklogs = sorted(daily.glob("worklog-*.md"))
@@ -74,8 +71,9 @@ def main() -> int:
 
 > CS385FZ Mobile Application Development · Team 14 · 2026-27 S1
 
-顶层放一份好翻的副本，和其它学科的 `04_Logs` 对齐。**正本在 `02_Workspace/` 与 `03_Submission/` 里**，
-这里的东西全部由 `02_Workspace/scripts/sync-top-logs.py` 生成，不要手改；要改去正本改完重跑脚本。
+顶层放一份好翻的副本，和其它学科的 `04_Logs` 对齐。**日志与最终报告的正本在 `02_Workspace/` 里**，
+这两部分由 `02_Workspace/scripts/sync-top-logs.py` 生成，不要手改；`reports/progress/` 与 `reports/individual/`
+是唯一副本（已从 `03_Submission/` 迁来），直接在这里维护。
 
 上次同步：{now}（日志 {len(worklogs)} 篇 + 配图 {n_img} 张；报告 Markdown {n_report_md} 篇 + PDF 1 份；进度报告 {n_progress} 份；个人报告 {n_individual} 份）
 
@@ -96,7 +94,8 @@ def main() -> int:
 | `reports/final/00-abstract.md` … `07-ai-tools.md` | 最终报告 {n_report_md} 节 Markdown 源 | `02_Workspace/docs/report/` |
 | `reports/final/CS385_Final_Report_Team14.pdf` | 最终报告 PDF（与 `03_Submission/01_Final_Report/` 同一份） | `02_Workspace/03_Submission/` |
 | `reports/progress/Group14_Report_YYYYMMDD_CN.docx` / `_EN.docx` | 历次小组进度报告（{n_progress} 份） | `03_Submission/00_Progress_Report_Archive/` |
-| `reports/individual/` | Individual Report 与 AI Tool Use Report（{n_individual} 份） | `03_Submission/07_Individual_Reports/` |
+| `reports/progress/Group14_Report_YYYYMMDD_CN.docx` / `_EN.docx` | 历次小组进度报告（{n_progress} 份） | 本目录（原 `03_Submission/00_Progress_Report_Archive/`） |
+| `reports/individual/` | Individual Report 与 AI Tool Use Report（{n_individual} 份） | 本目录（原 `03_Submission/07_Individual_Reports/`） |
 
 ## 重新同步
 
