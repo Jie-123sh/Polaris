@@ -273,6 +273,7 @@ export interface PlanGenerateParams {
   dailyMinutes: number;
   days: number;
   targetDate?: Date | null;
+  locale?: 'zh' | 'en';
 }
 
 /** 为用户生成并落库一份专属复习计划（先确保提纲的知识点已经抽出来，冷启动也能出摸底计划） */
@@ -329,7 +330,7 @@ export async function createPlanForUser(userId: string, params: PlanGeneratePara
     },
   });
 
-  return loadSerializedPlan(plan.id, userId);
+  return loadSerializedPlan(plan.id, userId, params.locale ?? 'zh');
 }
 
 /** 读取最新计划；若用户还没生成过则按默认参数自动生成一份 */
@@ -343,12 +344,13 @@ export async function getOrCreatePlanForUser(userId: string, params: PlanGenerat
       where: { userId, skippedCount: { gt: 0 } },
       select: { id: true },
     });
-    if (latest && !pendingSkip) return loadSerializedPlan(latest.id, userId);
+    if (latest && !pendingSkip) return loadSerializedPlan(latest.id, userId, params.locale ?? 'zh');
     if (latest && pendingSkip) {
       // 有新登记的跳过题：保持原计划预算/天数重排一次优先补测，并重置跳过计数避免反复重排
       const fresh = await createPlanForUser(userId, {
         dailyMinutes: latest.dailyMinutes,
         days: latest.horizonDays,
+        locale: params.locale,
       });
       await prisma.kpMastery.updateMany({
         where: { userId, skippedCount: { gt: 0 } },
@@ -367,7 +369,38 @@ const TYPE_LABEL: Record<PlanTaskType, string> = {
   diagnose: '摸底测试',
 };
 
-export async function loadSerializedPlan(planId: string, userId: string) {
+const EN_TYPE_LABEL: Record<PlanTaskType, string> = {
+  review: 'Spaced Review',
+  relearn: 'Relearn + Practice',
+  practice: 'Targeted Practice',
+  diagnose: 'Diagnostic Test',
+};
+
+function localizePlanItem(
+  type: PlanTaskType,
+  kpName: string,
+  origTitle: string,
+  origReason: string,
+  en: boolean,
+): { title: string; reason: string } {
+  if (!en) return { title: origTitle, reason: origReason };
+  const titleByType: Record<PlanTaskType, string> = {
+    review: `Spaced review: ${kpName}`,
+    relearn: `Review & targeted practice: ${kpName}`,
+    practice: `Targeted practice: ${kpName}`,
+    diagnose: `Diagnostic quiz: ${kpName}`,
+  };
+  const reasonByType: Record<PlanTaskType, string> = {
+    review: 'Scheduled spaced review to keep this knowledge point fresh',
+    relearn: 'Mastery is still low — revisit the material and practice this point',
+    practice: 'Below the mastery target — reinforce this point with targeted questions',
+    diagnose: 'Not tested yet — a few questions will establish your baseline',
+  };
+  return { title: titleByType[type] ?? origTitle, reason: reasonByType[type] ?? origReason };
+}
+
+export async function loadSerializedPlan(planId: string, userId: string, locale: 'zh' | 'en' = 'zh') {
+  const en = locale === 'en';
   const plan = await prisma.studyPlan.findFirstOrThrow({
     where: { id: planId, userId },
     include: {
@@ -431,9 +464,11 @@ export async function loadSerializedPlan(planId: string, userId: string) {
           deckId: doc.deckId,
           cardIds: candidateIds,
           type: it.type,
-          typeLabel: TYPE_LABEL[it.type as PlanTaskType] ?? it.type,
-          title: it.title,
-          reason: it.reason,
+          typeLabel: en
+            ? EN_TYPE_LABEL[it.type as PlanTaskType] ?? it.type
+            : TYPE_LABEL[it.type as PlanTaskType] ?? it.type,
+          title: localizePlanItem(it.type as PlanTaskType, it.knowledgePoint.name, it.title, it.reason, en).title,
+          reason: localizePlanItem(it.type as PlanTaskType, it.knowledgePoint.name, it.title, it.reason, en).reason,
           estMinutes: it.estMinutes,
           targetMastery: it.targetMastery,
           completed: it.completed,
@@ -449,8 +484,12 @@ export async function loadSerializedPlan(planId: string, userId: string) {
 
   const headline =
     plan.items.length === 0
-      ? '当前知识点状态良好，今天可以自由抽查或补充新材料'
-      : `未来 ${plan.horizonDays} 天计划：优先复习到期内容，再按薄弱程度补 ${new Set(plan.items.map((i) => i.knowledgePointId)).size} 个知识点`;
+      ? en
+        ? 'All knowledge points look solid — freely spot-check or add new material today'
+        : '当前知识点状态良好，今天可以自由抽查或补充新材料'
+      : en
+        ? `Next ${plan.horizonDays}-day plan: review due content first, then shore up ${new Set(plan.items.map((i) => i.knowledgePointId)).size} knowledge points by weakness`
+        : `未来 ${plan.horizonDays} 天计划：优先复习到期内容，再按薄弱程度补 ${new Set(plan.items.map((i) => i.knowledgePointId)).size} 个知识点`;
 
   return {
     plan: {

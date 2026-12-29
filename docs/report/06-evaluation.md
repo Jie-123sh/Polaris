@@ -136,5 +136,5 @@ The trade-off is explicit: Polaris is narrower than either product on scheduling
 - 6.2 没有任何用户数据：不写完成率、不写时间、不写反馈原话；表 6.2 全格为「待测」，等 `docs/usability-record.csv` 与 `docs/usability.md` 填好后替换并同步 NFR-05 状态（表 6.4）与 02-requirements 写作说明。口径已于 12-28 改为「小组 3 人内部走查（P1–P3，各开新账号，10 分钟五步）」，不再找外部试用者；6.2 已写明内部走查的熟悉度偏差，不把它写成独立用户研究。
 - 6.3 的 FR/NFR 状态逐条对照 02-requirements.md；12-26 已补 FR-16–FR-19 与 BKT/计划/跳过分享相关证据，并修正 FR-05/FR-09/FR-14/FR-15 的旧「无自动化用例」表述。表 6.4 的 NFR-06 已改为「APK 已打、真机走查未做」。
 - 6.4 的星级来自 `docs/evaluation.md`（12-12，C4 底稿；12-26 增补 BKT 与每日计划两行、APK 状态），已注明是小组按判据打分、不是用户研究。
-- 待人工回填：6.1 的 Android 真机/冷启动与 AI 调用 `durationMs`（需 key 与真机）、6.2 的小组 3 人内部走查（组员各跑一遍五步录进 `usability-record.csv`）；APK 已于 12-26 打出但真机走查未做。最终 PDF 的页面数为 38 页（12-28 口径改动与测试/接口数同步后重排），高于团队计划的 20–25 页目标；若课程严格要求页数，可裁减测试用例明细表或数据库逐字段表。
+- 待人工回填：6.1 的 Android 真机/冷启动与 AI 调用 `durationMs`（需 key 与真机）、6.2 的小组 3 人内部走查（组员各跑一遍五步录进 `usability-record.csv`）；APK 已于 12-26 打出但真机走查未做。最终 PDF 的页面数为 39 页（12-29 增补 Section 7 Use of AI Tools 后重排），高于团队计划的 20–25 页目标；若课程严格要求页数，可裁减测试用例明细表或数据库逐字段表。
 - 术语沿用前文：outline、deck、practice round（`attempts` 只作表名/字段）、direction engine、mastery、wrong answer、due、section、provider、fallback。

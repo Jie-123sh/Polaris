@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
+import { parseLocale } from '../services/ai/locale';
+import { localizeAnswersInPlace, localizeQuestionsInPlace } from '../services/communityL10n';
 
 export const communityRouter = Router();
 communityRouter.use(requireAuth);
@@ -50,18 +52,24 @@ communityRouter.get(
       },
     });
 
+    const locale = parseLocale(req.query.locale);
+    const questionMap = await localizeQuestionsInPlace(questions, locale);
+
     res.json({
       total: questions.length,
-      questions: questions.map((item) => ({
-        id: item.id,
-        title: item.title,
-        body: item.body,
-        resolved: item.resolved,
-        createdAt: item.createdAt,
-        author: item.user,
-        answerCount: item._count.answers,
-        mine: item.userId === userId,
-      })),
+      questions: questions.map((item) => {
+        const localized = questionMap.get(item.id);
+        return {
+          id: item.id,
+          title: localized?.title ?? item.title,
+          body: localized?.body ?? item.body,
+          resolved: item.resolved,
+          createdAt: item.createdAt,
+          author: item.user,
+          answerCount: item._count.answers,
+          mine: item.userId === userId,
+        };
+      }),
     });
   }),
 );
@@ -74,7 +82,7 @@ communityRouter.post(
     const input = createSchema.parse(req.body);
 
     const question = await prisma.question.create({
-      data: { userId, title: input.title, body: input.body },
+      data: { userId, title: input.title, body: input.body, language: parseLocale(req.body?.locale) },
       include: { user: authorSelect, _count: { select: { answers: true } } },
     });
 
@@ -110,17 +118,22 @@ communityRouter.get(
     });
     if (!question) throw new ApiError(404, 'QUESTION_NOT_FOUND', '问题不存在');
 
+    const locale = parseLocale(req.query.locale);
+    const qMap = await localizeQuestionsInPlace([question], locale);
+    const aMap = await localizeAnswersInPlace(question.answers, locale);
+    const localizedQ = qMap.get(question.id);
+
     res.json({
       id: question.id,
-      title: question.title,
-      body: question.body,
+      title: localizedQ?.title ?? question.title,
+      body: localizedQ?.body ?? question.body,
       resolved: question.resolved,
       createdAt: question.createdAt,
       author: question.user,
       mine: question.userId === userId,
       answers: question.answers.map((a) => ({
         id: a.id,
-        body: a.body,
+        body: aMap.get(a.id) ?? a.body,
         accepted: a.accepted,
         createdAt: a.createdAt,
         author: a.user,
@@ -144,7 +157,7 @@ communityRouter.post(
     if (!question) throw new ApiError(404, 'QUESTION_NOT_FOUND', '问题不存在');
 
     const answer = await prisma.questionAnswer.create({
-      data: { questionId: question.id, userId, body },
+      data: { questionId: question.id, userId, body, language: parseLocale(req.body?.locale) },
       include: { user: authorSelect },
     });
 

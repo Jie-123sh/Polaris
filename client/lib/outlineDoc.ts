@@ -24,17 +24,17 @@ export type DocBlock =
   | { kind: 'cards'; items: { title: string; body: string; spans: Span[] }[] };
 
 export const DOC_COLORS = {
-  blue: '1D4ED8',
-  green: '047857',
-  red: 'B91C1C',
-  purple: '5B21B6',
-  orange: 'B45309',
-  gray: '5B6677',
-  ink: '111827',
-  fillRed: 'FEF2F2',
-  fillGray: 'F3F4F6',
-  headerBg: 'EEF2F7',
-  rule: 'D6DCE5',
+  blue: '5F7C5B',
+  green: '6F8A78',
+  red: 'B5564B',
+  purple: '9C8AA5',
+  orange: 'B8856A',
+  gray: '878172',
+  ink: '2E2B24',
+  fillRed: 'F7E7E3',
+  fillGray: 'F2EEE3',
+  headerBg: 'EFE9DB',
+  rule: 'EBE5D6',
 } as const;
 
 const TAG_STYLE: Record<string, { color: string; bold: boolean }> = {

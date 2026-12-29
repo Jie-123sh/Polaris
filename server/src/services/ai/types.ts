@@ -23,6 +23,7 @@ export interface GenerateInput {
   sourceText: string;
   count: number;
   types: CardType[];
+  locale?: 'zh' | 'en';
 }
 
 export interface GenerateResult {

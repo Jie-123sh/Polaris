@@ -3,7 +3,9 @@ import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { wrap } from '../middleware/error';
 import { buildLearnerProfile } from '../services/learner/engine';
+import { parseLocale } from '../services/ai/locale';
 import { buildReviewPresets } from '../services/reviewPresets';
+import { localizeDeckTitles, localizeTitles } from '../services/titleL10n';
 
 // 这个 App 的本质是「给每个人算出他今天该复习什么」。
 // 提纲库是素材，练习题是手段，复习方向才是产品本体。
@@ -21,6 +23,9 @@ interface LibraryEntry {
   kind: string;
   subject: string | null;
   content: string;
+  language: string;
+  titleEn: string | null;
+  titleZh: string | null;
   charCount: number;
   updatedAt: Date;
   deckId: string | null;
@@ -39,6 +44,9 @@ function toEntry(doc: {
   kind: string;
   subject: string | null;
   content: string;
+  language: string;
+  titleEn: string | null;
+  titleZh: string | null;
   updatedAt: Date;
   deck: {
     id: string;
@@ -70,6 +78,9 @@ function toEntry(doc: {
     kind: doc.kind,
     subject: doc.subject,
     content: doc.content,
+    language: doc.language,
+    titleEn: doc.titleEn,
+    titleZh: doc.titleZh,
     charCount: doc.content.length,
     updatedAt: doc.updatedAt,
     deckId: doc.deck?.id ?? null,
@@ -94,6 +105,9 @@ async function loadEntries(userId: string): Promise<LibraryEntry[]> {
       kind: true,
       subject: true,
       content: true,
+      language: true,
+      titleEn: true,
+      titleZh: true,
       updatedAt: true,
       deck: {
         select: {
@@ -166,7 +180,11 @@ function extractSections(content: string): string[] {
 libraryRouter.get(
   '/',
   wrap(async (req, res) => {
-    const entries = await loadEntries(currentUserId(req));
+    const userId = currentUserId(req);
+    const locale = parseLocale(req.query.locale);
+    const rawEntries = await loadEntries(userId);
+    const localeTitleMap = await localizeTitles(rawEntries, locale);
+    const entries = rawEntries.map((e) => ({ ...e, title: localeTitleMap.get(e.id) ?? e.title }));
 
     const groups = new Map<string, LibraryEntry[]>();
     for (const entry of entries) {
@@ -178,15 +196,20 @@ libraryRouter.get(
 
     // 把由提纲生成的题目卡组归到同一个科目文件夹；未被任何提纲关联的散卡组归入「未分类」
     const userDecks = await prisma.deck.findMany({
-      where: { userId: currentUserId(req) },
+      where: { userId },
       orderBy: { updatedAt: 'desc' },
       select: {
         id: true,
         title: true,
+        language: true,
+        titleEn: true,
+        titleZh: true,
         cards: { select: { dueAt: true } },
         attempts: { orderBy: { startedAt: 'desc' }, take: 3, select: { score: true, total: true } },
       },
     });
+    const deckTitleMap = await localizeDeckTitles(userDecks, locale);
+    for (const deck of userDecks) deck.title = deckTitleMap.get(deck.id) ?? deck.title;
     const deckById = new Map(userDecks.map((d) => [d.id, d]));
     const assignedDeckIds = new Set<string>();
     const groupDecks = new Map<string, typeof userDecks>();
@@ -257,9 +280,18 @@ libraryRouter.get(
   '/focus',
   wrap(async (req, res) => {
     const userId = currentUserId(req);
+    const locale = parseLocale(req.query.locale);
     const allEntries = await loadEntries(userId);
     // 只把源提纲当作复习对象；衍生出的导图、播客、对比表是复习工具，不是“还没测过的材料”
-    const entries = allEntries.filter((entry) => entry.kind === 'outline' || entry.kind === 'search');
+    const rawEntries = allEntries.filter((entry) => entry.kind === 'outline' || entry.kind === 'search');
+    const derivedDocs = await prisma.document.findMany({
+      where: { userId, kind: { in: ['mindmap', 'compare', 'cheatsheet', 'podcast'] } },
+      select: { id: true, kind: true, title: true, language: true, titleEn: true, titleZh: true },
+    });
+    // 首页方案和推荐理由里的文档标题按当前界面语言展示（只翻标题，缓存到 titleEn/titleZh）
+    const titleMap = await localizeTitles([...rawEntries, ...derivedDocs], locale);
+    const entries = rawEntries.map((entry) => ({ ...entry, title: titleMap.get(entry.id) ?? entry.title }));
+    const localizedDerived = derivedDocs.map((doc) => ({ ...doc, title: titleMap.get(doc.id) ?? doc.title }));
     const weakMap = await loadWeakPoints(
       userId,
       entries.map((entry) => entry.deckId).filter((id): id is string => Boolean(id)),
@@ -270,7 +302,7 @@ libraryRouter.get(
     const ranked = entries
       .map((entry) => {
         const weakPoints = entry.deckId ? (weakMap.get(entry.deckId) ?? []) : [];
-        return { entry, weakPoints, plan: planFor(entry, weakPoints.length) };
+        return { entry, weakPoints, plan: planFor(entry, weakPoints.length, locale) };
       })
       .sort((a, b) => b.plan.priority - a.plan.priority);
 
@@ -293,17 +325,17 @@ libraryRouter.get(
 
     const headline =
       entries.length === 0
-        ? '库里还是空的，先建第一篇提纲'
+        ? locale === 'en'
+          ? 'Your library is empty — create your first outline'
+          : '库里还是空的，先建第一篇提纲'
         : items[0]
           ? items[0].short
-          : '库里都很新，挑一篇抽查就行';
+          : locale === 'en'
+            ? 'Everything is fresh — just pick one to spot-check'
+            : '库里都很新，挑一篇抽查就行';
 
     const profile = await buildLearnerProfile(userId);
 
-    const derivedDocs = await prisma.document.findMany({
-      where: { userId, kind: { in: ['mindmap', 'compare', 'cheatsheet', 'podcast'] } },
-      select: { id: true, kind: true, title: true },
-    });
     const me = await prisma.user.findUnique({ where: { id: userId }, select: { dailyMinutes: true } });
     const presets = buildReviewPresets({
       sources: ranked.map(({ entry, weakPoints, plan }) => ({
@@ -318,8 +350,9 @@ libraryRouter.get(
         weakCount: weakPoints.length,
         priority: plan.priority,
       })),
-      derivedDocs,
+      derivedDocs: localizedDerived,
       dailyMinutes: me?.dailyMinutes ?? 40,
+      locale,
     });
 
     res.json({
@@ -339,60 +372,70 @@ libraryRouter.get(
 export function planFor(
   entry: LibraryEntry,
   weakCount: number,
+  locale: 'zh' | 'en' = 'zh',
 ): { priority: number; reason: string; short: string; action: 'read' | 'practice' } {
+  const en = locale === 'en';
   // 有未解决的错题，优先级最高：这是这个人真正不会的地方
   if (weakCount > 0) {
     return {
       priority: 120 + weakCount * 5,
-      reason: `这篇还有 ${weakCount} 处错题没消化，先把它们弄明白`,
-      short: `把《${entry.title}》的错题清掉`,
+      reason: en
+        ? `${weakCount} mistake${weakCount > 1 ? 's' : ''} from this material still unresolved — clear them first`
+        : `这篇还有 ${weakCount} 处错题没消化，先把它们弄明白`,
+      short: en ? `Clear the mistakes from "${entry.title}"` : `把《${entry.title}》的错题清掉`,
       action: 'practice',
     };
   }
   if (entry.accuracy !== null && entry.accuracy < 60) {
     return {
       priority: 100 + (60 - entry.accuracy),
-      reason: `最近正确率 ${entry.accuracy}%，先重看这篇再来练`,
-      short: `《${entry.title}》先重看再练`,
+      reason: en
+        ? `Recent accuracy is ${entry.accuracy}% — review this material before practicing`
+        : `最近正确率 ${entry.accuracy}%，先重看这篇再来练`,
+      short: en ? `Review "${entry.title}" first, then practice` : `《${entry.title}》先重看再练`,
       action: 'read',
     };
   }
   if (!entry.deckId) {
     return {
       priority: 85,
-      reason: '存进来了但还没测过，先出十道看看哪里不会',
-      short: `《${entry.title}》还没测过，先摸底`,
+      reason: en
+        ? 'Saved but not tested yet — generate 10 questions to see what you are missing'
+        : '存进来了但还没测过，先出十道看看哪里不会',
+      short: en ? `"${entry.title}" is untested — take a diagnostic quiz` : `《${entry.title}》还没测过，先摸底`,
       action: 'practice',
     };
   }
   if (entry.dueCards > 0) {
     return {
       priority: 90 + Math.min(entry.dueCards, 20),
-      reason: `这篇有 ${entry.dueCards} 张卡今天到期`,
-      short: `有 ${entry.dueCards} 张卡到期，先清掉`,
+      reason: en ? `${entry.dueCards} card${entry.dueCards > 1 ? 's' : ''} from this material due today` : `这篇有 ${entry.dueCards} 张卡今天到期`,
+      short: en ? `${entry.dueCards} cards are due — clear them first` : `有 ${entry.dueCards} 张卡到期，先清掉`,
       action: 'practice',
     };
   }
   if (entry.daysSince === null) {
     return {
       priority: 75,
-      reason: '卡组建好了但一次没做过，先做一遍摸底',
-      short: `《${entry.title}》还没做过，先摸底`,
+      reason: en ? 'Deck created but never practiced — do a diagnostic run first' : '卡组建好了但一次没做过，先做一遍摸底',
+      short: en ? `"${entry.title}" has never been practiced — take a diagnostic quiz` : `《${entry.title}》还没做过，先摸底`,
       action: 'practice',
     };
   }
   if (entry.daysSince >= 7) {
     return {
       priority: 60 + Math.min(entry.daysSince, 30),
-      reason: `${entry.daysSince} 天没碰这篇了，按遗忘曲线该回头`,
-      short: `《${entry.title}》${entry.daysSince} 天没碰，该回头`,
+      reason: en
+        ? `Untouched for ${entry.daysSince} days — the forgetting curve says it is time to revisit`
+        : `${entry.daysSince} 天没碰这篇了，按遗忘曲线该回头`,
+      short: en ? `"${entry.title}" untouched for ${entry.daysSince} days — time to revisit` : `《${entry.title}》${entry.daysSince} 天没碰，该回头`,
       action: 'practice',
     };
   }
   return {
     priority: 10,
-    reason: '状态不错，隔几天抽查一次就够',
-    short: '今天状态不错，抽查一篇就行',
+    reason: en ? 'Looking good — a quick spot-check every few days is enough' : '状态不错，隔几天抽查一次就够',
+    short: en ? 'You are in good shape — spot-check one material today' : '今天状态不错，抽查一篇就行',
     action: 'practice',
   };
 }

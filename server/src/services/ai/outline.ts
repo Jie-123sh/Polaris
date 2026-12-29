@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { env } from '../../env';
+import { localeRule, type OutputLocale } from './locale';
 import { type OutlineSection, type RawBlock, stripInline } from '../outlineDoc';
-import { OUTLINE_SYSTEM_PROMPT, buildOutlinePrompt } from './prompts';
+import { buildOutlinePrompt, outlineSystemPrompt } from './prompts';
 
 // 把讲义原文归纳成「图解提纲块」。没配 AI 时退回按句子分组
 
@@ -111,12 +112,17 @@ export function splitSourceForOutline(text: string): string[] {
   return chunks;
 }
 
-export async function generateOutline(deckTitle: string, sourceText: string, fileName?: string): Promise<Outline> {
+export async function generateOutline(
+  deckTitle: string,
+  sourceText: string,
+  fileName?: string,
+  locale: OutputLocale = 'zh',
+): Promise<Outline> {
   if (env.ai.enabled) {
     const chunks = splitSourceForOutline(sourceText);
     try {
       if (chunks.length === 1) {
-        const parsed = await callModel(deckTitle, chunks[0]!, undefined, fileName);
+        const parsed = await callModel(deckTitle, chunks[0]!, undefined, fileName, locale);
         return {
           title: cleanOutlineTitle(parsed.title),
           subject: parsed.subject?.trim() ?? '',
@@ -131,6 +137,7 @@ export async function generateOutline(deckTitle: string, sourceText: string, fil
             chunk,
             `这是整份材料的第 ${i + 1}/${chunks.length} 段，只归纳本段出现的考点块，块序按本段顺序，跨段重复的标题不要重复造词`,
             fileName,
+            locale,
           ),
         ),
       );
@@ -161,6 +168,7 @@ async function callModel(
   sourceText: string,
   partNote?: string,
   fileName?: string,
+  locale: OutputLocale = 'zh',
 ): Promise<z.infer<typeof outlineSchema>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);
@@ -177,8 +185,8 @@ async function callModel(
         temperature: 0.3,
         max_tokens: 8000, // 默认 4096 出 12–15 块带标签提纲时会被截成半截 JSON
         messages: [
-          { role: 'system', content: OUTLINE_SYSTEM_PROMPT },
-          { role: 'user', content: buildOutlinePrompt(deckTitle, sourceText, partNote, fileName) },
+          { role: 'system', content: outlineSystemPrompt(locale) + localeRule(locale) },
+          { role: 'user', content: buildOutlinePrompt(deckTitle, sourceText, partNote, fileName, locale) },
         ],
         response_format: { type: 'json_object' },
       }),

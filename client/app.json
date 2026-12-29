@@ -9,7 +9,7 @@
     "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "splash": {
-      "backgroundColor": "#0F172A",
+      "backgroundColor": "#F9F8F5",
       "resizeMode": "contain"
     },
     "ios": {

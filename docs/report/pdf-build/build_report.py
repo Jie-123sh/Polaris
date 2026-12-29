@@ -47,6 +47,7 @@ CHAPTERS = [
     "04-implementation.md",
     "05-testing.md",
     "06-evaluation.md",
+    "07-ai-tools.md",
 ]
 
 
@@ -162,7 +163,7 @@ def title_html(icon_uri: str) -> str:
   <div class="title-kind2">Final Project Report</div>
   <div class="title-college">Maynooth International Engineering College<br>2026-27 Semester 1 &middot; Group 14</div>
   <div class="title-authors">Shihan Jie (832404116) &middot; Yimin Chen (832404104) &middot; Sihan Du (832404103)</div>
-  <div class="title-date">26 December 2026</div>
+  <div class="title-date">29 December 2026</div>
 </div>
 """
 

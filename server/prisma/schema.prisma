@@ -24,6 +24,8 @@ model User {
   reviewCompareMask    Boolean @default(true)       // 对比表默认遮盖答案列自测
   reviewCheatsheetMask Boolean @default(true)       // 速记单默认隐藏加粗关键词默背
   reviewPodcastPause   Boolean @default(false)      // 播客主持人提问后自动暂停思考
+  preferredLanguage    String  @default("zh")      // 界面语言偏好 zh | en
+  uiPrefs              String  @default("{}")      // 个性外观偏好（文件夹/卡组图标、文档星标置顶、头像，JSON 字符串）
   decks        Deck[]
   attempts     Attempt[]
   wrongItems   WrongItem[]
@@ -37,6 +39,11 @@ model Deck {
   userId     String
   title      String
   sourceText String
+  language   String   @default("zh")
+  altLanguage String?
+  altTitle    String?
+  titleEn     String?
+  titleZh     String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -55,6 +62,10 @@ model Card {
   options        String? // 选择题选项，存 JSON 数组字符串
   answer         String
   explanation    String?
+  altPrompt      String?
+  altOptions     String?
+  altAnswer      String?
+  altExplanation String?
   easiness       Float     @default(2.5) // SM-2 难度因子
   intervalDays   Int       @default(0) // 当前间隔（天）
   repetitions    Int       @default(0) // 连续答对次数
@@ -121,6 +132,10 @@ model Question {
   userId    String
   title     String
   body      String
+  language  String           @default("zh")
+  altLanguage String?
+  altTitle    String?
+  altBody     String?
   resolved  Boolean          @default(false) // 是否已采纳答案
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
@@ -136,6 +151,8 @@ model QuestionAnswer {
   questionId String
   userId     String
   body       String
+  language   String   @default("zh")
+  altBody    String?
   accepted   Boolean  @default(false)
   createdAt  DateTime @default(now())
   question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
@@ -152,8 +169,16 @@ model Document {
   deckId    String?
   kind      String // "outline" 提纲 | "search" 检索问答
   subject   String? // 科目/课程名，个人提纲库的归档维度
+  language  String  @default("zh") // 文档正文语言 zh | en
   title     String
   content   String // Markdown 正文，导出时原样写成 .md
+  // 另一种语言版本的缓存：切换语言时原地翻译并与当前内容互换，不新建重复文档
+  altLanguage String?
+  altTitle    String?
+  altContent  String?
+  // 标题翻译缓存（只翻译标题用于首页方案/列表展示，不改正文）
+  titleEn     String?
+  titleZh     String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

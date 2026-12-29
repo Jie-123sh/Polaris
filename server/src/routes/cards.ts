@@ -34,6 +34,11 @@ cardsRouter.patch(
         answer: input.answer,
         explanation: input.explanation,
         options: input.options ? JSON.stringify(input.options) : undefined,
+        // 人工改过题目后旧的另一语言缓存作废
+        altPrompt: null,
+        altOptions: null,
+        altAnswer: null,
+        altExplanation: null,
       },
     });
     res.json({ card: cardToJson(updated) });

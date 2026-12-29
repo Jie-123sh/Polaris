@@ -7,7 +7,7 @@ export interface MindNode {
   collapsed?: boolean;
 }
 
-const BRANCH_COLORS = ['#2F5BEA', '#7C3AED', '#0891B2', '#EA580C', '#16A34A', '#DB2777', '#4F46E5', '#0D9488'];
+const BRANCH_COLORS = ['#7E9B79', '#9C8AA5', '#7F9FA8', '#C4A45E', '#B98584', '#C28E6E', '#8C9A7B', '#A89A87'];
 
 export function parseMindmapTree(markdown: string, fallbackRoot = '学习主题'): MindNode {
   let seq = 0;
@@ -152,7 +152,7 @@ export function buildMindmapSvg(root: MindNode): { svg: string; width: number; h
       h,
       lines,
       blockH: h,
-      color: depth === 0 ? '#1E293B' : BRANCH_COLORS[branchIdx % BRANCH_COLORS.length]!,
+      color: depth === 0 ? '#2E2B24' : BRANCH_COLORS[branchIdx % BRANCH_COLORS.length]!,
     };
     boxes.push(box);
     if (!node.collapsed && node.children.length) {
@@ -189,7 +189,7 @@ export function buildMindmapSvg(root: MindNode): { svg: string; width: number; h
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif">`,
   );
-  parts.push(`<rect width="${totalW}" height="${totalH}" rx="16" fill="#F8FAFF"/>`);
+  parts.push(`<rect width="${totalW}" height="${totalH}" rx="16" fill="#FAF9F5"/>`);
 
   const parentMap = new Map<string, Box>();
   const linkParents = (box: Box) => {
@@ -220,7 +220,7 @@ export function buildMindmapSvg(root: MindNode): { svg: string; width: number; h
     const isRoot = b.depth === 0;
     const isTop = b.depth === 1;
     const fill = isRoot || isTop ? b.color : '#FFFFFF';
-    const textColor = isRoot || isTop ? '#FFFFFF' : '#1E293B';
+    const textColor = isRoot || isTop ? '#FFFFFF' : '#2E2B24';
     parts.push(`<g data-node-id="${b.node.id}" style="cursor:pointer">`);
     parts.push(
       `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${isRoot ? 14 : 10}" fill="${fill}" stroke="${b.color}" stroke-width="1.4"/>`,

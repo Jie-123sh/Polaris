@@ -14,6 +14,8 @@ export interface User {
   reviewCompareMask?: boolean;
   reviewCheatsheetMask?: boolean;
   reviewPodcastPause?: boolean;
+  preferredLanguage?: 'zh' | 'en';
+  uiPrefs?: Record<string, unknown>;
 }
 
 export interface Card {
@@ -32,6 +34,7 @@ export interface Card {
 export interface DeckSummary {
   id: string;
   title: string;
+  language?: 'zh' | 'en';
   cardCount: number;
   dueCount: number;
   createdAt: string;
@@ -60,7 +63,7 @@ export interface WrongItem {
   lastWrongAt: string;
   resolved: boolean;
   card: Pick<Card, 'id' | 'type' | 'prompt' | 'options' | 'answer' | 'explanation'>;
-  deck: { id: string; title: string };
+  deck: { id: string; title: string; language?: 'zh' | 'en' };
 }
 
 export interface Stats {
@@ -149,6 +152,7 @@ export type DocKind = 'outline' | 'search' | 'mindmap' | 'compare' | 'cheatsheet
 export interface DocumentSummary {
   id: string;
   title: string;
+  originalTitle?: string;
   kind: DocKind;
   subject: string | null;
   preview: string;
@@ -156,6 +160,7 @@ export interface DocumentSummary {
   createdAt: string;
   updatedAt: string;
   deck: { id: string; title: string } | null;
+  language?: 'zh' | 'en';
 }
 
 export interface DocumentDetail {
@@ -167,6 +172,7 @@ export interface DocumentDetail {
   createdAt: string;
   updatedAt: string;
   deck: { id: string; title: string } | null;
+  language?: 'zh' | 'en';
 }
 
 /** 个人提纲库：库里每篇都带自己的练习数据 */

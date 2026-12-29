@@ -11,7 +11,39 @@ export const SYSTEM_PROMPT = [
   '6. 只输出 JSON，不要 Markdown 代码块，不要任何解释性前言。',
 ].join('\n');
 
-export function buildPrompt(sourceText: string, count: number, types: CardType[]): string {
+export function cardSystemPrompt(locale: 'zh' | 'en' = 'zh'): string {
+  if (locale !== 'en') return SYSTEM_PROMPT;
+  return SYSTEM_PROMPT.replace(
+    '5. 题干与选项的语言必须与材料语言一致。',
+    '5. Write ALL questions, options, answers and explanations in natural English, even if the source material is in Chinese. Keep code identifiers and formulas unchanged.',
+  );
+}
+
+export function buildPrompt(
+  sourceText: string,
+  count: number,
+  types: CardType[],
+  locale: 'zh' | 'en' = 'zh',
+): string {
+  if (locale === 'en') {
+    const typeHint =
+      types.length === 1
+        ? types[0] === 'mc'
+          ? 'All questions must be multiple-choice (type "mc")'
+          : 'All questions must be fill-in-the-blank (type "blank")'
+        : 'Half multiple-choice (type "mc") and half fill-in-the-blank (type "blank")';
+    return [
+      `Create ${count} quiz questions from the material below. ${typeHint}.`,
+      'Write every human-readable field in English (even though this prompt is in English, the material may be Chinese).',
+      'Output format (strictly follow; keep JSON keys unchanged):',
+      '{"cards":[{"type":"mc","prompt":"Question stem","options":["A","B","C","D"],"answer":"Text exactly matching one option","explanation":"One-sentence rationale"}]}',
+      'Fill-in-the-blank example: {"type":"blank","prompt":"Photosynthesis happens in the ____.","options":[],"answer":"chloroplast","explanation":"From paragraph 2"}',
+      'Material starts:',
+      '"""',
+      sourceText.slice(0, 20000),
+      '"""',
+    ].join('\n');
+  }
   const typeHint =
     types.length === 1
       ? types[0] === 'mc'
@@ -53,7 +85,45 @@ export const SOLVE_SYSTEM_PROMPT = [
   '【通用】candidates 非多题时返回 []；summary 非笔记时可省略。只输出 JSON，不要 Markdown 代码块，不要任何解释性前言。',
 ].join('\n');
 
-export function buildSolvePrompt(mode: 'auto' | 'question' | 'notes' = 'auto', sourceText?: string): string {
+export function solveSystemPrompt(locale: 'zh' | 'en' = 'zh'): string {
+  if (locale !== 'en') return SOLVE_SYSTEM_PROMPT;
+  return [
+    'You are a patient frontline teacher handling a problem or class notes photographed by a student.',
+    'Always write ALL human-readable output values in English, even if the image text is in Chinese (keep formulas, code, and original quoted wording of the problem if needed).',
+    '[Step 1: classify contentType]',
+    '1. question: the image mainly contains one solvable problem (calculation, multiple choice, short answer, coding, etc.).',
+    '2. multi_question: the image contains two or more numbered problems. List all problems in candidates (label like "Question 1", text = full problem text) and solve the first candidate into the main fields.',
+    '3. notes: the image is a handout, knowledge summary, formula/function list or class notes with no specific problem to solve.',
+    '[question / multi_question output rules]',
+    '1. question: recognized problem text, formulas in LaTeX inside $...$; mark unclear parts as [?], never invent. rawText: full transcription (keep original wording).',
+    '2. hints: 1–3 hints pointing to the approach/formula/function or common trap, never revealing the final answer.',
+    '3. steps: 2–6 solution steps, each {"title":"short title (≤ 8 words)","detail":"how and why"}; do not skip key transformations.',
+    '4. answer: final result or core conclusion only, short and verifiable.',
+    '5. knowledge: 2–4 knowledge tags, each ≤ 4 words.',
+    '6. suggestedCards: 1–3 concise self-test cards; the first should test the current problem or its core method, the rest test common mistakes. type is "mc" or "blank" (use ____ for blank; blank answer must be a short word/phrase/formula ≤ 40 chars). For mc, options are 3 plausible distractors (do not repeat answer); answer is the correct option text.',
+    '[notes output rules]',
+    '1. Never put the whole page into question: question is a topic summary ≤ 10 words (e.g. "Excel Common Functions"); put the full transcription in rawText (preserve headings, numbering, line breaks; do not rewrite or summarize).',
+    '2. summary: {"title":"notes title ≤ 10 words","points":["4–8 core points organized by topic, each ≤ 30 words"]}.',
+    '3. steps: [], answer: "", hints: [].',
+    '4. suggestedCards: 4–8 candidate self-test cards, each tests one point: prefer blank (with ____, answer ≤ 40 chars) or mc (4 options testing confusable points); explanation is one sentence and notes the source section (e.g. "Source: VLOOKUP section").',
+    '[General] candidates is [] when not multi-question; summary may be omitted when not notes. Output JSON only, no Markdown code fences, no explanatory preamble.',
+  ].join('\n');
+}
+
+export function buildSolvePrompt(mode: 'auto' | 'question' | 'notes' = 'auto', sourceText?: string, locale: 'zh' | 'en' = 'zh'): string {
+  if (locale === 'en') {
+    const modeTextEn = {
+      auto: 'Decide the image content type yourself (question / multi_question / notes) and follow the matching output rules.',
+      question: 'The user wants single/multi-question solving: set contentType to question or multi_question, and provide hints, steps and answer.',
+      notes: 'The user wants notes handling: contentType MUST be notes; produce summary, rawText and suggestedCards; do not invent a problem.',
+    }[mode];
+    return [
+      sourceText ? `Here is the text content of the problem or material:\n\n${sourceText}` : 'Process this image. Write all output text in English.',
+      modeTextEn,
+      'Output JSON with exactly these fields:',
+      '{"contentType":"question","question":"Problem text or notes topic","hints":["Hint 1"],"steps":[{"title":"Step title","detail":"Step explanation"}],"answer":"Final answer","knowledge":["Tag"],"rawText":"Full transcription","summary":{"title":"Notes title","points":["Point 1"]},"suggestedCards":[{"type":"blank","prompt":"…____…","options":[],"answer":"Short answer","explanation":"Rationale (Source: ...)"}],"candidates":[{"label":"Question 1","text":"Problem text"}]}',
+    ].join('\n\n');
+  }
   const modeText = {
     auto: '请自行判断图片内容类型（question / multi_question / notes）并按对应规则输出。',
     question: '用户指定按「单题/多题解题」处理：contentType 按题目数量取 question 或 multi_question，必须给出 hints、steps 和 answer。',
@@ -98,7 +168,64 @@ export const OUTLINE_SYSTEM_PROMPT = [
   '17. 只输出 JSON，不要 Markdown 代码块。每块必须有非空 lead（该块考试怎么问/抓哪个关键词，≤36 字，不含「考点」二字前缀）。',
 ].join('\n');
 
-export function buildOutlinePrompt(title: string, sourceText: string, partNote?: string, fileName?: string): string {
+export function outlineSystemPrompt(locale: 'zh' | 'en' = 'zh'): string {
+  if (locale !== 'en') return OUTLINE_SYSTEM_PROMPT;
+  return OUTLINE_SYSTEM_PROMPT
+    .replace(
+      '每块建议结构：lead（必填）+ 若干 p / head +（易混时 1 个 table 或算例时 1 个 cards）+ 1 个 red 收尾。不要为堆版式硬凑卡片或表格。',
+      '每块建议结构：lead（必填）+ 若干 p / head +（易混时 1 个 table 或算例时 1 个 cards）+ 1 个 red 收尾。不要为堆版式硬凑卡片或表格。All text values MUST be English.',
+    )
+    .replace(
+      '12. 写短语不写长句，一句 ≤36 字（英文术语长可放宽到 44 字），禁「综上所述」「值得注意的是」等过渡词；严禁输出 <b> 以外的 HTML 标签。',
+      '12. Write short phrases and concise sentences (≤ 22 words). Avoid filler transitions like "In summary" or "It is worth noting". Never output HTML tags other than <b>, <e>, <r>, <o>, <nb>.',
+    )
+    .replace(
+      '13. 术语全篇只用一个说法；缩写首次出现括号展开（如「PCM（脉冲编码调制）」）；中文正文用中文标点，英文术语保留原写法。',
+      '13. Use one consistent term throughout; expand abbreviations on first use (e.g. "PCM (Pulse Code Modulation)"); use English punctuation and write all headings, leads, cells and notes in English.',
+    )
+    .replace(
+      '14. 只依据材料内容，语言与材料一致；页码、门牌、邮箱、翻页提示等杂项不要写进提纲。',
+      '14. Only use content from the material; write ALL output text in English even if the source material is in Chinese; omit page numbers, emails and navigation hints.',
+    )
+    .replace(
+      '15. title 自动拟定：20 字以内、直接点明课程内容（如「多媒体通信考点提纲」），严禁出现「第1段」「（第N段）」「Part N」等分段字样。',
+      '15. Write title in English, within 10 words, naming the topic (e.g. "Multimedia Communication Key Points"); never include "Part N", "Section N" or segment markers.',
+    )
+    .replace(
+      '16. subject 自动识别科目归档名：优先取材料页眉或文件名里的课程代码 + 课程中文名（如「CS380FZ 多媒体通信」），找不到代码就写学科名，10–24 字，不加「科目：」前缀。',
+      '16. Write subject as an English archive name: course code + English course name when present (e.g. "CS380FZ Multimedia Communication"), otherwise the English subject name; 2–6 words; no "Subject:" prefix.',
+    )
+    .replace(
+      '17. 只输出 JSON，不要 Markdown 代码块。每块必须有非空 lead（该块考试怎么问/抓哪个关键词，≤36 字，不含「考点」二字前缀）。',
+      '17. Output JSON only, no Markdown code fences. Every block must have a non-empty English lead (how this block is tested / the key term, ≤ 20 words).',
+    );
+}
+
+export function buildOutlinePrompt(
+  title: string,
+  sourceText: string,
+  partNote?: string,
+  fileName?: string,
+  locale: 'zh' | 'en' = 'zh',
+): string {
+  if (locale === 'en') {
+    return [
+      `Material title: ${title}`,
+      ...(fileName ? [`Original file name: ${fileName}`] : []),
+      ...(partNote ? [`Chunk note: ${partNote}. Only cover this chunk; keep chunk order and do not duplicate headings across chunks. Output in English.`] : []),
+      'Write ALL human-readable fields in English. Output JSON top-level structure:',
+      '{"title":"Outline title","subject":"Course code + subject name","sections":[{"heading":"Topic block heading","lead":"One-line exam tip","blocks":[ … ]}]}',
+      'Block elements look like this (layout examples only; content must come from the material, in English):',
+      'head/paragraph: {"type":"head","text":"Sampling condition"} or {"type":"p","text":"Lossless recovery requires <e>fs ≥ 2fm</e>"}',
+      'table: {"type":"table","rows":[["Case","Condition","Result"],["No aliasing","<e>fs ≥ 2fm</e>","<b>Perfect reconstruction</b>"],["Aliasing","<r>fs < 2fm</r>","<r>Spectral overlap</r>"]]}',
+      'cards: {"type":"cards","items":["Example 1 | <e>fm=4kHz</e> → <e>fs=8kHz</e>","Example 2 | CD sample rate <e>44.1kHz</e>"]}',
+      'red key box: {"type":"red","items":["<o>Below the Nyquist rate aliasing is unavoidable</o>"]}',
+      'Material starts:',
+      '"""',
+      sourceText,
+      '"""',
+    ].join('\n');
+  }
   return [
     `材料标题：${title}`,
     ...(fileName ? [`原始文件名：${fileName}`] : []),
@@ -136,7 +263,46 @@ export const GENERAL_ASK_SYSTEM_PROMPT = [
   '4. 只输出 JSON，不要 Markdown 代码块：{"answer":"回答正文"}',
 ].join('\n');
 
-export function buildSearchPrompt(query: string, passages: { index: number; source: string; text: string }[]): string {
+export function generalAskSystemPrompt(locale: 'zh' | 'en' = 'zh'): string {
+  if (locale !== 'en') return GENERAL_ASK_SYSTEM_PROMPT;
+  return [
+    'You are a study Q&A assistant. The user\'s personal library has no directly relevant material, so answer accurately and clearly from your own knowledge.',
+    'Requirements:',
+    '1. For concepts, start with a one-sentence core definition, then give 2–4 key points or a concrete example/formula; for comparisons, state the main differences directly.',
+    '2. Keep the answer under 200 words, use short English sentences with numbered lines if helpful, and skip polite openings or closings.',
+    '3. ALWAYS answer in English regardless of the question language; do not invent citation numbers.',
+    '4. Output JSON only, no Markdown code fences: {"answer":"Answer text"}',
+  ].join('\n');
+}
+
+export function searchSystemPrompt(locale: 'zh' | 'en' = 'zh'): string {
+  if (locale !== 'en') return SEARCH_SYSTEM_PROMPT;
+  return [
+    'You are a study Q&A assistant. Answer the user\'s question using the provided passages from their own study materials.',
+    'Hard requirements:',
+    '1. Prefer the given passages; end every claim from a passage with its index like [1] or [2][3], using only indices that exist in the passage list.',
+    '2. If the passages cover only part of the question or none of it, first state what the passages cover, then supplement with your own knowledge. Start the supplementary part with "Outside material: " and never attach fake citation numbers to it.',
+    '3. Keep answer under 200 words: conclusion first, then key reasons or steps; short numbered lines are fine; no filler.',
+    '4. ALWAYS write the answer in English regardless of the question or passage language. Translate quoted ideas into English while keeping technical terms and code identifiers.',
+    '5. Output JSON only, no Markdown code fences and no explanatory preamble.',
+  ].join('\n');
+}
+
+export function buildSearchPrompt(
+  query: string,
+  passages: { index: number; source: string; text: string }[],
+  locale: 'zh' | 'en' = 'zh',
+): string {
+  if (locale === 'en') {
+    return [
+      'Passages:',
+      ...passages.map((p) => `[${p.index}] (from "${p.source}") ${p.text}`),
+      '',
+      `User question: ${query}`,
+      'Write the answer in English. Output format (strictly follow; keep JSON keys unchanged):',
+      '{"answer":"Answer text in English with [n] citations","used":[1,2]}',
+    ].join('\n');
+  }
   return [
     '片段列表：',
     ...passages.map((p) => `[${p.index}]（来自「${p.source}」）${p.text}`),
