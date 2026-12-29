@@ -93,7 +93,6 @@ def main() -> int:
 | `daily/` 下的 {shot_list} | 日志内嵌截图 | `02_Workspace/docs/logs/shots/` |
 | `reports/final/00-abstract.md` … `07-ai-tools.md` | 最终报告 {n_report_md} 节 Markdown 源 | `02_Workspace/docs/report/` |
 | `reports/final/CS385_Final_Report_Team14.pdf` | 最终报告 PDF（与 `03_Submission/01_Final_Report/` 同一份） | `02_Workspace/03_Submission/` |
-| `reports/progress/Group14_Report_YYYYMMDD_CN.docx` / `_EN.docx` | 历次小组进度报告（{n_progress} 份） | `03_Submission/00_Progress_Report_Archive/` |
 | `reports/progress/Group14_Report_YYYYMMDD_CN.docx` / `_EN.docx` | 历次小组进度报告（{n_progress} 份） | 本目录（原 `03_Submission/00_Progress_Report_Archive/`） |
 | `reports/individual/` | Individual Report 与 AI Tool Use Report（{n_individual} 份） | 本目录（原 `03_Submission/07_Individual_Reports/`） |
 
