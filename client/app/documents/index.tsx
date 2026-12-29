@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Empty, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import type { DocumentSummary } from '../../lib/types';
+import { kindMeta } from '../../lib/docKind';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
 export default function DocumentsScreen() {
@@ -54,9 +55,9 @@ export default function DocumentsScreen() {
             onPress={() => router.push(`/documents/${doc.id}`)}
           >
             <View style={styles.head}>
-              <View style={[styles.tag, doc.kind === 'search' ? styles.tagSearch : styles.tagOutline]}>
-                <Text style={[styles.tagText, doc.kind === 'search' ? { color: colors.success } : { color: colors.primary }]}>
-                  {doc.kind === 'search' ? '检索' : '提纲'}
+              <View style={[styles.tag, { backgroundColor: kindMeta(doc.kind).bg }]}>
+                <Text style={[styles.tagText, { color: kindMeta(doc.kind).color }]}>
+                  {kindMeta(doc.kind).short}
                 </Text>
               </View>
               <Text style={styles.cardTitle} numberOfLines={1}>

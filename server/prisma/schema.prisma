@@ -17,6 +17,13 @@ model User {
   passwordHash String
   nickname     String
   createdAt    DateTime         @default(now())
+  reviewPreset         String  @default("balanced") // balanced 均衡提分包 | light 碎片轻松包 | intensive 薄弱攻坚包
+  reviewTypes          String  @default("[]")       // 自定义默认复习方式（JSON 数组字符串）
+  dailyMinutes         Int     @default(40)         // 每日复习时间预算（分钟），驱动预设方案时长与题量
+  reviewMindmapRecall  Boolean @default(true)       // 思维导图默认收起细枝先回忆
+  reviewCompareMask    Boolean @default(true)       // 对比表默认遮盖答案列自测
+  reviewCheatsheetMask Boolean @default(true)       // 速记单默认隐藏加粗关键词默背
+  reviewPodcastPause   Boolean @default(false)      // 播客主持人提问后自动暂停思考
   decks        Deck[]
   attempts     Attempt[]
   wrongItems   WrongItem[]

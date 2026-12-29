@@ -9,6 +9,7 @@ interface AuthValue {
   signInAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  updateProfile: (patch: Record<string, unknown>) => Promise<User>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -75,9 +76,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me);
   }, []);
 
+  const updateProfile = useCallback(async (patch: Record<string, unknown>) => {
+    const { user: updated } = await api.patch<{ user: User }>('/auth/profile', patch);
+    setUser(updated);
+    return updated;
+  }, []);
+
   const value = useMemo<AuthValue>(
-    () => ({ user, ready, signIn, signInAsGuest, signOut, refreshUser }),
-    [user, ready, signIn, signInAsGuest, signOut, refreshUser],
+    () => ({ user, ready, signIn, signInAsGuest, signOut, refreshUser, updateProfile }),
+    [user, ready, signIn, signInAsGuest, signOut, refreshUser, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

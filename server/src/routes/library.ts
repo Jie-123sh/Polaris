@@ -3,6 +3,7 @@ import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { wrap } from '../middleware/error';
 import { buildLearnerProfile } from '../services/learner/engine';
+import { buildReviewPresets } from '../services/reviewPresets';
 
 // 这个 App 的本质是「给每个人算出他今天该复习什么」。
 // 提纲库是素材，练习题是手段，复习方向才是产品本体。
@@ -175,12 +176,59 @@ libraryRouter.get(
       groups.set(key, list);
     }
 
+    // 把由提纲生成的题目卡组归到同一个科目文件夹；未被任何提纲关联的散卡组归入「未分类」
+    const userDecks = await prisma.deck.findMany({
+      where: { userId: currentUserId(req) },
+      orderBy: { updatedAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        cards: { select: { dueAt: true } },
+        attempts: { orderBy: { startedAt: 'desc' }, take: 3, select: { score: true, total: true } },
+      },
+    });
+    const deckById = new Map(userDecks.map((d) => [d.id, d]));
+    const assignedDeckIds = new Set<string>();
+    const groupDecks = new Map<string, typeof userDecks>();
+    const pushDeck = (groupName: string, deckId: string) => {
+      if (assignedDeckIds.has(deckId)) return;
+      const deck = deckById.get(deckId);
+      if (!deck) return;
+      assignedDeckIds.add(deckId);
+      const list = groupDecks.get(groupName) ?? [];
+      list.push(deck);
+      groupDecks.set(groupName, list);
+    };
+    for (const entry of entries) {
+      if (entry.deckId) pushDeck(entry.subject?.trim() || '未分类', entry.deckId);
+    }
+    for (const deck of userDecks) {
+      if (!assignedDeckIds.has(deck.id)) {
+        pushDeck('未分类', deck.id);
+        if (!groups.has('未分类')) groups.set('未分类', []);
+      }
+    }
+
     const subjects = [...groups.entries()]
       .map(([name, documents]) => ({
         name,
         count: documents.length,
         dueCards: documents.reduce((sum, doc) => sum + doc.dueCards, 0),
         documents: documents.map(stripContent),
+        decks: (groupDecks.get(name) ?? []).map((deck) => ({
+          id: deck.id,
+          title: deck.title,
+          cardCount: deck.cards.length,
+          dueCards: deck.cards.filter((card) => card.dueAt.getTime() <= Date.now()).length,
+          accuracy:
+            deck.attempts.length === 0
+              ? null
+              : Math.round(
+                  (deck.attempts.reduce((sum, a) => sum + (a.total > 0 ? a.score / a.total : 0), 0) /
+                    deck.attempts.length) *
+                    100,
+                ),
+        })),
       }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
 
@@ -204,18 +252,20 @@ libraryRouter.get(
   }),
 );
 
-// GET /api/library/focus —— 这个人的复习方向，具体到「哪一节、错在哪」
+// GET /api/library/focus —— 今日复习：源提纲条目 + 3 套动态预设复习方案（presets）+ 学习画像
 libraryRouter.get(
   '/focus',
   wrap(async (req, res) => {
     const userId = currentUserId(req);
-    const entries = await loadEntries(userId);
+    const allEntries = await loadEntries(userId);
+    // 只把源提纲当作复习对象；衍生出的导图、播客、对比表是复习工具，不是“还没测过的材料”
+    const entries = allEntries.filter((entry) => entry.kind === 'outline' || entry.kind === 'search');
     const weakMap = await loadWeakPoints(
       userId,
       entries.map((entry) => entry.deckId).filter((id): id is string => Boolean(id)),
     );
 
-    const dueCards = entries.reduce((sum, entry) => sum + entry.dueCards, 0);
+    const dueCards = allEntries.reduce((sum, entry) => sum + entry.dueCards, 0);
 
     const ranked = entries
       .map((entry) => {
@@ -250,15 +300,38 @@ libraryRouter.get(
 
     const profile = await buildLearnerProfile(userId);
 
+    const derivedDocs = await prisma.document.findMany({
+      where: { userId, kind: { in: ['mindmap', 'compare', 'cheatsheet', 'podcast'] } },
+      select: { id: true, kind: true, title: true },
+    });
+    const me = await prisma.user.findUnique({ where: { id: userId }, select: { dailyMinutes: true } });
+    const presets = buildReviewPresets({
+      sources: ranked.map(({ entry, weakPoints, plan }) => ({
+        documentId: entry.id,
+        title: entry.title,
+        subject: entry.subject,
+        deckId: entry.deckId,
+        dueCards: entry.dueCards,
+        cardCount: entry.cardCount,
+        accuracy: entry.accuracy,
+        daysSince: entry.daysSince,
+        weakCount: weakPoints.length,
+        priority: plan.priority,
+      })),
+      derivedDocs,
+      dailyMinutes: me?.dailyMinutes ?? 40,
+    });
+
     res.json({
       headline,
       items,
       summary: {
-        documents: entries.length,
+        documents: allEntries.length,
         dueCards,
         untested: entries.filter((entry) => entry.attemptCount === 0).length,
       },
       profile,
+      presets,
     });
   }),
 );

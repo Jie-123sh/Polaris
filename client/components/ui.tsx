@@ -15,6 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
+import { usePreviewMode } from '../lib/previewMode';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -22,10 +23,21 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 /** 页面最大宽度：手机端占满，电脑浏览器居中显示，不把卡片拉成一条 */
 const CONTENT_MAX_WIDTH = 560;
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
-  const body = <View style={styles.screenInner}>{children}</View>;
+export function Screen({ children, scroll = true, maxWidth }: { children: ReactNode; scroll?: boolean; maxWidth?: number }) {
+  const { mobilePreview } = usePreviewMode();
+  const body = (
+    <View
+      style={[
+        styles.screenInner,
+        maxWidth !== undefined && { maxWidth },
+        mobilePreview && styles.phoneFrame,
+      ]}
+    >
+      {children}
+    </View>
+  );
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.screen, mobilePreview && { backgroundColor: '#E2E8F0' }]} edges={['top', 'left', 'right']}>
       {scroll ? (
         <ScrollView
           contentContainerStyle={styles.scroll}
@@ -230,6 +242,13 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
+  },
+  phoneFrame: {
+    maxWidth: 430,
+    backgroundColor: colors.bg,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#CBD5E1',
   },
   title: { fontSize: fontSize.heading, fontWeight: '800', color: colors.text, letterSpacing: -0.3, lineHeight: 28 },
   subtitle: { marginTop: 3, fontSize: 13, color: colors.textMuted, lineHeight: 19 },

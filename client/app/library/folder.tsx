@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import FolderIcon from '../../components/FolderIcon';
 import { Button, Empty, ErrorText, Loading, PageTitle, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
+import { kindMeta } from '../../lib/docKind';
 import type { Library, LibraryDoc, LibrarySubject } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
@@ -54,8 +55,8 @@ export default function SubjectFolderScreen() {
             title={folderName || '科目文件夹'}
             subtitle={
               group
-                ? `${group.count} 篇文件${group.dueCards > 0 ? ` · ${group.dueCards} 张题到期` : ''}`
-                : '这个科目下还没有文件'
+                ? `${group.documents.length} 份学习资料 · ${(group.decks ?? []).length} 组题目${group.dueCards > 0 ? ` · ${group.dueCards} 张题到期` : ''}`
+                : '这个文件夹里还没有内容'
             }
           />
         </View>
@@ -74,31 +75,112 @@ export default function SubjectFolderScreen() {
 
       <ErrorText message={error} />
 
-      {!group || group.documents.length === 0 ? (
-        <Empty title="文件夹还是空的" hint="点上面的按钮导入课件，会自动存进这个科目文件夹" />
+      {!group || (group.documents.length === 0 && (group.decks ?? []).length === 0) ? (
+        <Empty title="文件夹还是空的" hint="导入材料生成提纲后，点进提纲即可一键生成思维导图、对比表、速记单、播客和讲解概览，题目也会自动归入本文件夹" />
       ) : (
-        group.documents.map((doc) => (
-          <DocRow key={doc.id} doc={doc} onPress={() => router.push(`/documents/${doc.id}`)} />
-        ))
+        <>
+          <DocSection
+            title="思维导图"
+            docs={group.documents.filter((d) => d.kind === 'mindmap')}
+            empty="还没有思维导图，点进提纲在「AI 学习包工坊」一键生成"
+            onOpen={(id) => router.push(`/documents/${id}`)}
+          />
+          <DocSection
+            title="学习提纲"
+            docs={group.documents.filter((d) => d.kind === 'outline' || d.kind === 'search')}
+            empty="这个文件夹还没有提纲"
+            onOpen={(id) => router.push(`/documents/${id}`)}
+          />
+          <DocSection
+            title="对比表与速记单"
+            docs={group.documents.filter((d) => d.kind === 'compare' || d.kind === 'cheatsheet')}
+            empty="还没有对比表或速记单，点进源提纲即可生成并导出 Word/PDF"
+            onOpen={(id) => router.push(`/documents/${id}`)}
+          />
+          <DocSection
+            title="音频与视频概览"
+            docs={group.documents.filter((d) => d.kind === 'podcast' || d.kind === 'video')}
+            empty="还没有音频播客或讲解视频概览，点进源提纲生成后即可直接收听/播放"
+            onOpen={(id) => router.push(`/documents/${id}`)}
+          />
+
+          <Text style={styles.sectionTitle}>题目（{(group.decks ?? []).length}）</Text>
+          {(group.decks ?? []).length === 0 ? (
+            <Text style={styles.sectionEmpty}>还没有从本文件夹提纲生成题目，点进一篇提纲选「从这篇出十道题」即可</Text>
+          ) : (
+            (group.decks ?? []).map((deck) => (
+              <Pressable
+                key={deck.id}
+                style={({ pressed }) => [styles.docCard, pressed && { opacity: 0.85 }]}
+                onPress={() => router.push(`/deck/${deck.id}`)}
+              >
+                <View style={{ flex: 1 }}>
+                  <View style={styles.deckTitleRow}>
+                    <View style={styles.deckBadge}>
+                      <Text style={styles.deckBadgeText}>题目</Text>
+                    </View>
+                    <Text style={styles.deckTitle} numberOfLines={1}>{deck.title}</Text>
+                  </View>
+                  <Text style={styles.docMeta}>
+                    {deck.cardCount} 道题
+                    {deck.accuracy !== null ? ` · 正确率 ${deck.accuracy}%` : ''}
+                    {deck.dueCards > 0 ? ` · ${deck.dueCards} 张到期` : ''}
+                  </Text>
+                </View>
+                <Text style={styles.docArrow}>›</Text>
+              </Pressable>
+            ))
+          )}
+        </>
       )}
     </Screen>
   );
 }
 
+function DocSection({
+  title,
+  docs,
+  empty,
+  onOpen,
+}: {
+  title: string;
+  docs: LibraryDoc[];
+  empty: string;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <>
+      <Text style={styles.sectionTitle}>
+        {title}（{docs.length}）
+      </Text>
+      {docs.length === 0 ? (
+        <Text style={styles.sectionEmpty}>{empty}</Text>
+      ) : (
+        docs.map((doc) => <DocRow key={doc.id} doc={doc} onPress={() => onOpen(doc.id)} />)
+      )}
+    </>
+  );
+}
+
 function DocRow({ doc, onPress }: { doc: LibraryDoc; onPress: () => void }) {
   const mastery = doc.mastery;
+  const meta = kindMeta(doc.kind);
+  const isSource = doc.kind === 'outline' || doc.kind === 'search';
   return (
     <Pressable style={({ pressed }) => [styles.docCard, pressed && { opacity: 0.85 }]} onPress={onPress}>
+      <View style={[styles.kindBadge, { backgroundColor: meta.bg }]}>
+        <Text style={[styles.kindBadgeText, { color: meta.color }]}>{meta.short}</Text>
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.docTitle} numberOfLines={2}>
           {doc.title}
         </Text>
         <Text style={styles.docMeta}>
-          {doc.charCount} 字 · {doc.cardCount > 0 ? `${doc.cardCount} 道题` : '未出题'}
+          {doc.charCount} 字 · {isSource ? (doc.cardCount > 0 ? `${doc.cardCount} 道题` : '未出题') : meta.label}
           {doc.accuracy !== null ? ` · 正确率 ${doc.accuracy}%` : ''}
           {doc.dueCards > 0 ? ` · ${doc.dueCards} 张到期` : ''}
         </Text>
-        {mastery !== null ? (
+        {mastery !== null && isSource ? (
           <View style={styles.bar}>
             <View style={[styles.barFill, { width: `${mastery}%` }]} />
           </View>
@@ -123,6 +205,14 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     gap: spacing.sm,
   },
+  sectionTitle: { fontSize: fontSize.title, fontWeight: '700', color: colors.text, marginTop: spacing.md, marginBottom: spacing.sm },
+  sectionEmpty: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 19 },
+  deckTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  deckBadge: { backgroundColor: colors.successSoft, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
+  deckBadgeText: { fontSize: 10, fontWeight: '700', color: colors.success },
+  deckTitle: { flex: 1, fontSize: fontSize.body, fontWeight: '600', color: colors.text },
+  kindBadge: { width: 40, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  kindBadgeText: { fontSize: 11, fontWeight: '700' },
   docTitle: { fontSize: fontSize.body, fontWeight: '600', color: colors.text },
   docMeta: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
   bar: { height: 4, borderRadius: 2, backgroundColor: colors.primarySoft, marginTop: spacing.sm, overflow: 'hidden' },

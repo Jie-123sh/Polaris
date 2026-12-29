@@ -6,17 +6,25 @@ import { ApiError, wrap } from '../middleware/error';
 import { generateCards } from '../services/ai/provider';
 import type { CardType } from '../services/ai/types';
 import { EXPORT_FORMAT_META, renderExport } from '../services/export';
+import { DERIVE_KIND, DERIVE_TYPES, buildDeriveTitle, generateDerived } from '../services/derive';
 import { ensureKpsForDocument } from '../services/learner/kc';
 
 export const documentsRouter = Router();
 documentsRouter.use(requireAuth);
 
+const DOC_KINDS = ['outline', 'search', 'mindmap', 'compare', 'cheatsheet', 'podcast', 'video'] as const;
+
 const createSchema = z.object({
   title: z.string().trim().min(1, '标题不能为空').max(80, '标题最多 80 字'),
   content: z.string().trim().min(1, '内容不能为空').max(200_000, '内容过长'),
-  kind: z.enum(['outline', 'search']).default('outline'),
+  kind: z.enum(DOC_KINDS).default('outline'),
   subject: z.string().trim().max(40, '科目名最多 40 字').optional(),
   deckId: z.string().min(1).optional(),
+});
+
+const deriveSchema = z.object({
+  type: z.enum(DERIVE_TYPES),
+  force: z.boolean().default(false),
 });
 
 const patchSchema = z
@@ -245,6 +253,67 @@ documentsRouter.post(
       cardCount: generated.cards.length,
       kpCount: (await ensureKpsForDocument(document.id, userId).catch(() => [])).length,
       meta: { provider: generated.provider, durationMs: generated.durationMs },
+    });
+  }),
+);
+
+// POST /api/documents/:id/derive —— 从一篇提纲衍生学习包材料（思维导图/对比表/速记单/播客/讲解视频）
+// 五类产物共用这一个接口：kind 落库区分，subject 继承源提纲，自动归入同一科目文件夹；不新增知识点，不扰动 BKT 画像
+documentsRouter.post(
+  '/:id/derive',
+  wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const input = deriveSchema.parse(req.body);
+
+    const source = await prisma.document.findFirst({
+      where: { id: req.params.id, userId },
+      select: { id: true, title: true, content: true, subject: true },
+    });
+    if (!source) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', '源文档不存在或无权访问');
+    if (source.content.trim().length < 20) {
+      throw new ApiError(422, 'TEXT_TOO_SHORT', '这篇材料内容太短，先补充点正文再生成学习包');
+    }
+
+    const kind = DERIVE_KIND[input.type];
+    const title = buildDeriveTitle(source.title, input.type);
+
+    // 默认按「源标题前缀 + 类型后缀」精确复用已有产物，避免重复消耗 AI；传 force=true 原地更新内容
+    const existing = await prisma.document.findFirst({
+      where: { userId, title, kind },
+      select: { id: true },
+    });
+
+    if (existing && !input.force) {
+      res.json({ document: existing, kind, type: input.type, reused: true });
+      return;
+    }
+
+    const generated = await generateDerived(input.type, source.title, source.content);
+    const document = existing
+      ? await prisma.document.update({
+          where: { id: existing.id },
+          data: { content: generated.markdown, subject: source.subject ?? null },
+          select: { id: true, title: true, kind: true, subject: true },
+        })
+      : await prisma.document.create({
+          data: {
+            userId,
+            title,
+            content: generated.markdown,
+            kind,
+            subject: source.subject ?? null,
+            deckId: null, // 衍生阅读材料不绑定源卡组，避免重复计入卡组统计
+          },
+          select: { id: true, title: true, kind: true, subject: true },
+        });
+
+    const status = existing ? 200 : 201;
+    res.status(status).json({
+      document,
+      kind,
+      type: input.type,
+      reused: Boolean(existing),
+      meta: { provider: generated.provider },
     });
   }),
 );

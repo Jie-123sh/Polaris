@@ -16,6 +16,13 @@ type UserRow = {
   email: string;
   nickname: string;
   createdAt: Date;
+  reviewPreset: string;
+  reviewTypes: string;
+  dailyMinutes: number;
+  reviewMindmapRecall: boolean;
+  reviewCompareMask: boolean;
+  reviewCheatsheetMask: boolean;
+  reviewPodcastPause: boolean;
 };
 
 /** 生成未占用的 8 位数字账号（1 亿个号段内随机，首 digit 不为 0） */
@@ -144,6 +151,15 @@ authRouter.post(
   }),
 );
 
+function parseReviewTypes(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 function publicUser(user: UserRow) {
   return {
     id: user.id,
@@ -152,11 +168,27 @@ function publicUser(user: UserRow) {
     nickname: user.nickname,
     createdAt: user.createdAt,
     guest: user.email.endsWith(GUEST_EMAIL_SUFFIX),
+    reviewPreset: user.reviewPreset,
+    reviewTypes: parseReviewTypes(user.reviewTypes),
+    dailyMinutes: user.dailyMinutes,
+    reviewMindmapRecall: user.reviewMindmapRecall,
+    reviewCompareMask: user.reviewCompareMask,
+    reviewCheatsheetMask: user.reviewCheatsheetMask,
+    reviewPodcastPause: user.reviewPodcastPause,
   };
 }
 
+const reviewTypeEnum = z.enum(['quiz', 'mindmap', 'podcast', 'compare', 'cheatsheet', 'feynman']);
+
 const profileSchema = z.object({
-  nickname: z.string().trim().min(1, '昵称不能为空').max(24, '昵称最多 24 个字'),
+  nickname: z.string().trim().min(1, '昵称不能为空').max(24, '昵称最多 24 个字').optional(),
+  reviewPreset: z.enum(['balanced', 'light', 'intensive']).optional(),
+  reviewTypes: z.array(reviewTypeEnum).max(6).optional(),
+  dailyMinutes: z.coerce.number().int().min(15, '每天最少 15 分钟').max(180, '每天最多 180 分钟').optional(),
+  reviewMindmapRecall: z.boolean().optional(),
+  reviewCompareMask: z.boolean().optional(),
+  reviewCheatsheetMask: z.boolean().optional(),
+  reviewPodcastPause: z.boolean().optional(),
 });
 
 const passwordSchema = z.object({
@@ -164,16 +196,26 @@ const passwordSchema = z.object({
   newPassword: z.string().min(8, '新密码至少 8 位').max(64, '密码太长'),
 });
 
-// PATCH /api/auth/profile —— 改昵称
+// PATCH /api/auth/profile —— 改昵称或复习偏好（支持部分字段更新，跨设备同步）
 authRouter.patch(
   '/profile',
   requireAuth,
   wrap(async (req, res) => {
-    const { nickname } = profileSchema.parse(req.body);
-    const user = await prisma.user.update({
-      where: { id: currentUserId(req) },
-      data: { nickname },
-    });
+    const input = profileSchema.parse(req.body);
+    const data: Record<string, unknown> = {};
+    if (input.nickname !== undefined) data.nickname = input.nickname;
+    if (input.reviewPreset !== undefined) data.reviewPreset = input.reviewPreset;
+    if (input.reviewTypes !== undefined) data.reviewTypes = JSON.stringify([...new Set(input.reviewTypes)]);
+    if (input.dailyMinutes !== undefined) data.dailyMinutes = input.dailyMinutes;
+    if (input.reviewMindmapRecall !== undefined) data.reviewMindmapRecall = input.reviewMindmapRecall;
+    if (input.reviewCompareMask !== undefined) data.reviewCompareMask = input.reviewCompareMask;
+    if (input.reviewCheatsheetMask !== undefined) data.reviewCheatsheetMask = input.reviewCheatsheetMask;
+    if (input.reviewPodcastPause !== undefined) data.reviewPodcastPause = input.reviewPodcastPause;
+
+    const userId = currentUserId(req);
+    const user = Object.keys(data).length
+      ? await prisma.user.update({ where: { id: userId }, data })
+      : await prisma.user.findUniqueOrThrow({ where: { id: userId } });
     res.json({ user: publicUser(user) });
   }),
 );

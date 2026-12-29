@@ -7,6 +7,13 @@ export interface User {
   nickname: string;
   createdAt: string;
   guest: boolean;
+  reviewPreset?: string;
+  reviewTypes?: string[];
+  dailyMinutes?: number;
+  reviewMindmapRecall?: boolean;
+  reviewCompareMask?: boolean;
+  reviewCheatsheetMask?: boolean;
+  reviewPodcastPause?: boolean;
 }
 
 export interface Card {
@@ -137,10 +144,12 @@ export interface SearchResult {
 }
 
 /** 存下来的提纲 / 检索问答 */
+export type DocKind = 'outline' | 'search' | 'mindmap' | 'compare' | 'cheatsheet' | 'podcast' | 'video';
+
 export interface DocumentSummary {
   id: string;
   title: string;
-  kind: 'outline' | 'search';
+  kind: DocKind;
   subject: string | null;
   preview: string;
   charCount: number;
@@ -152,7 +161,7 @@ export interface DocumentSummary {
 export interface DocumentDetail {
   id: string;
   title: string;
-  kind: 'outline' | 'search';
+  kind: DocKind;
   subject: string | null;
   content: string;
   createdAt: string;
@@ -164,7 +173,7 @@ export interface DocumentDetail {
 export interface LibraryDoc {
   id: string;
   title: string;
-  kind: 'outline' | 'search';
+  kind: DocKind;
   subject: string | null;
   charCount: number;
   updatedAt: string;
@@ -178,11 +187,20 @@ export interface LibraryDoc {
   mastery: number | null;
 }
 
+export interface LibraryDeck {
+  id: string;
+  title: string;
+  cardCount: number;
+  dueCards: number;
+  accuracy: number | null;
+}
+
 export interface LibrarySubject {
   name: string;
   count: number;
   dueCards: number;
   documents: LibraryDoc[];
+  decks?: LibraryDeck[];
 }
 
 export interface Library {
@@ -215,6 +233,34 @@ export interface FocusItem {
   weakPoints: string[];
 }
 
+export type ReviewPresetId = 'balanced' | 'light' | 'intensive';
+export type ReviewStepType = 'quiz' | 'mindmap' | 'podcast' | 'compare' | 'cheatsheet' | 'feynman';
+
+export interface ReviewStep {
+  key: string;
+  type: ReviewStepType;
+  typeLabel: string;
+  actionLabel: string;
+  documentId: string;
+  documentTitle: string;
+  subject: string | null;
+  targetDocId: string | null;
+  deckId: string | null;
+  reason: string;
+  estMinutes: number;
+  count: number;
+}
+
+export interface ReviewPreset {
+  id: ReviewPresetId;
+  name: string;
+  tagline: string;
+  badge: string | null;
+  recommended: boolean;
+  estMinutes: number;
+  steps: ReviewStep[];
+}
+
 export interface FocusPlan {
   headline: string;
   items: FocusItem[];
@@ -224,6 +270,7 @@ export interface FocusPlan {
     untested: number;
   };
   profile?: LearnerProfile;
+  presets?: ReviewPreset[];
 }
 
 /** 知识点级学习状态画像（后端 BKT 评估汇总） */

@@ -1,9 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MarkdownBlocks from '../../components/MarkdownBlocks';
+import MindMapView from '../../components/MindMapView';
+import PodcastPlayer from '../../components/PodcastPlayer';
+import StudyPackPanel from '../../components/StudyPackPanel';
+import VideoOverviewPlayer from '../../components/VideoOverviewPlayer';
 import { Button, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { isSourceDoc, kindMeta } from '../../lib/docKind';
 import { exportDocument } from '../../lib/doc';
 import type { ExportFormat } from '../../lib/doc';
 import type { DocumentDetail } from '../../lib/types';
@@ -19,6 +25,11 @@ const EXPORT_BUTTONS: { format: ExportFormat; label: string }[] = [
 export default function DocumentDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const [maskOn, setMaskOn] = useState(user?.reviewCompareMask ?? true);
+  const [hideBoldOn, setHideBoldOn] = useState(user?.reviewCheatsheetMask ?? true);
+  const [recallOn, setRecallOn] = useState(user?.reviewMindmapRecall ?? true);
+  const [modeKey, setModeKey] = useState(0);
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -132,23 +143,31 @@ export default function DocumentDetailScreen() {
     );
   }
 
+  const meta = kindMeta(doc.kind);
+
   return (
-    <Screen>
+    <Screen maxWidth={doc.kind === 'mindmap' ? 1080 : 780}>
       <View style={styles.head}>
-        <View style={[styles.tag, doc.kind === 'search' ? styles.tagSearch : styles.tagOutline]}>
-          <Text style={[styles.tagText, { color: doc.kind === 'search' ? colors.success : colors.primary }]}>
-            {doc.kind === 'search' ? '检索' : '提纲'}
-          </Text>
+        <View style={[styles.tag, { backgroundColor: meta.bg }]}>
+          <Text style={[styles.tagText, { color: meta.color }]}>{meta.label}</Text>
         </View>
         <Text style={styles.meta}>{doc.deck ? `${doc.deck.title} · ` : ''}{doc.content.length} 字</Text>
       </View>
 
-      <Button
-        label={doc.deck ? '继续练这篇' : '从这篇出十道题'}
-        onPress={practice}
-        loading={practiceBusy}
-        style={{ marginBottom: spacing.md }}
-      />
+      {doc.kind !== 'mindmap' ? (
+        <Button
+          label={doc.deck ? '继续练这篇' : doc.kind === 'compare' ? '拿这份对比表出十道题' : '从这篇出十道题'}
+          onPress={practice}
+          loading={practiceBusy}
+          style={{ marginBottom: spacing.md }}
+        />
+      ) : null}
+
+      {isSourceDoc(doc.kind) ? (
+        <View style={{ marginBottom: spacing.md }}>
+          <StudyPackPanel sourceDoc={{ id: doc.id, title: doc.title, subject: doc.subject }} onGenerated={load} />
+        </View>
+      ) : null}
 
       <View style={styles.subjectRow}>
         <TextInput
@@ -188,14 +207,85 @@ export default function DocumentDetailScreen() {
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
       <ErrorText message={error} />
 
-      <View style={styles.body}>
-        <MarkdownBlocks markdown={doc.content} />
-      </View>
+      {doc.kind === 'mindmap' ? (
+        <View style={{ marginBottom: spacing.md, gap: spacing.sm }}>
+          <View style={styles.modeBar}>
+            <Pressable
+              onPress={() => { setRecallOn(!recallOn); setModeKey((k) => k + 1); }}
+              style={[styles.modeChip, recallOn && styles.modeChipOn]}
+            >
+              <Text style={[styles.modeChipText, recallOn && { color: '#fff' }]}>
+                {recallOn ? '✓ 回忆模式：收起细枝（已开）' : '开启回忆模式（收起细枝）'}
+              </Text>
+            </Pressable>
+          </View>
+          <Text style={styles.modeHint}>先看着主分支回想细枝，点节点卡片展开核对；看完把开关关掉就能看全图。</Text>
+        </View>
+      ) : doc.kind === 'compare' ? (
+        <View style={styles.modeBar}>
+          <Pressable
+            onPress={() => { setMaskOn(!maskOn); setModeKey((k) => k + 1); }}
+            style={[styles.modeChip, maskOn && styles.modeChipOn]}
+          >
+            <Text style={[styles.modeChipText, maskOn && { color: '#fff' }]}>
+              {maskOn ? '✓ 遮盖答案自测：已开启' : '开启遮盖答案自测'}
+            </Text>
+          </Pressable>
+          {maskOn ? <Text style={styles.modeHintInline}>点击灰块揭晓答案，再点一下可收回</Text> : null}
+        </View>
+      ) : doc.kind === 'cheatsheet' ? (
+        <View style={styles.modeBar}>
+          <Pressable
+            onPress={() => { setHideBoldOn(!hideBoldOn); setModeKey((k) => k + 1); }}
+            style={[styles.modeChip, hideBoldOn && styles.modeChipOn]}
+          >
+            <Text style={[styles.modeChipText, hideBoldOn && { color: '#fff' }]}>
+              {hideBoldOn ? '✓ 加粗关键词已遮住（默背模式）' : '隐藏加粗关键词默背'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {doc.kind === 'mindmap' ? (
+        <MindMapView key={`mm-${modeKey}`} markdown={doc.content} title={doc.title} initialRecall={recallOn} />
+      ) : doc.kind === 'podcast' ? (
+        <PodcastPlayer markdown={doc.content} initialAutoPause={user?.reviewPodcastPause ?? false} />
+      ) : doc.kind === 'video' ? (
+        <View style={{ gap: spacing.md }}>
+          <VideoOverviewPlayer markdown={doc.content} />
+          <View style={styles.body}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: spacing.sm }}>讲义文字稿（导出 Word / PDF 同款排版）</Text>
+            <MarkdownBlocks markdown={doc.content} />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.body}>
+          <MarkdownBlocks
+            key={`md-${modeKey}`}
+            markdown={doc.content}
+            maskColumns={doc.kind === 'compare' && maskOn}
+            maskBold={doc.kind === 'cheatsheet' && hideBoldOn}
+          />
+        </View>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  modeBar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  modeChip: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  modeChipOn: { backgroundColor: colors.primary },
+  modeChipText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  modeHint: { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+  modeHintInline: { fontSize: 12, color: colors.textMuted },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   tag: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
   tagOutline: { backgroundColor: colors.primarySoft },
