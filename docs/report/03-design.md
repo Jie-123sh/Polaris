@@ -24,7 +24,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 │  Express 4 API (TypeScript strict)           │
 │  server/src/index.ts                         │
 │  middleware/  requireAuth · ApiError         │
-│  routes/      14 files, 45 endpoints         │
+│  routes/      14 files, 49 endpoints         │
 │  lib/         srs.ts (SM-2, pure)            │
 │  services/    ai/ (provider, outline,        │
 │               vision, search, fallback)      │
@@ -39,7 +39,7 @@ Polaris has three tiers and one optional external service. The Expo client is a 
 │ SQLite, 13 tables    │   │ OpenAI-compatible endpoint  │
 │ server/prisma/       │   │ (DeepSeek by default)       │
 │ schema.prisma        │   │ when unconfigured:          │
-│ 7 migrations         │   │ rule-based fallback         │
+│ 12 migrations        │   │ rule-based fallback         │
 └──────────────────────┘   └─────────────────────────────┘
 ```
 
@@ -78,7 +78,7 @@ Three architectural decisions follow from the product goal and are worth stating
 
 ## 3.2 App structure
 
-The client uses Expo Router, so the file tree under `client/app/` is the navigation graph. There are 22 screen files and 2 layout files (`_layout.tsx`), plus shared component modules (`components/ui.tsx`, `components/MarkdownBlocks.tsx`, `components/FolderIcon.tsx`) and a theme module (`theme.ts`).
+The client uses Expo Router, so the file tree under `client/app/` is the navigation graph. There are 22 screen files and 2 layout files (`_layout.tsx`), plus shared component modules under `components/` (UI primitives in `ui.tsx`, the outline renderer, study-pack and review-plan views, and the i18n and personalisation providers) and a theme module (`theme.ts`).
 
 ### Figure 3.2 — Navigation map (draft for redraw)
 
@@ -88,9 +88,10 @@ Root Stack (app/_layout.tsx)
 ├── (auth)
 │   ├── login
 │   └── register
-├── (tabs)  ← bottom tab bar, 4 tabs
+├── (tabs)  ← bottom tab bar, 5 tabs
 │   ├── index      Home: today's direction
 │   ├── outline    My library, grouped by subject
+│   ├── practice   Practise: deck list, links to photo solve
 │   ├── wrong      Wrong-answer list
 │   └── community  Question list
 └── pushed screens (header shown, back button)
@@ -105,7 +106,6 @@ Root Stack (app/_layout.tsx)
     ├── review               due cards across all decks
     ├── solve                photo solve
     ├── search               search own material
-    ├── practice             list of decks to practise
     ├── profile              profile and seven-day statistics
     ├── settings             nickname, password, wrong items, account, sign out
     ├── community/new        post a question
@@ -126,17 +126,17 @@ Session gating is handled in `client/app/_layout.tsx`. `AuthProvider` (`client/l
 | 6 | Community | `(tabs)/community` | Tab | Question list with filters all / unsolved / mine and keyword search | `GET /community/questions` |
 | 7 | New outline | `library/new` | Library | Paste material, import a file or photo, optionally structure into an outline | `POST /outline`, `POST /documents`, `POST /outline/extract` |
 | 8 | My documents | `documents/index` | Library | Saved outlines and search results | `GET /documents` |
-| 9 | Document detail | `documents/[id]` | Library | Edit subject, generate or open the deck, export as Markdown, Word, PDF or plain text, delete | `GET /documents/:id`, `GET /documents/:id/export`, `PATCH`, `DELETE`, `POST /documents/:id/practice` |
+| 9 | Document detail | `documents/[id]` | Library | Edit subject, generate or open the deck, build or open the five study-pack forms (mind map, comparison table, cheat sheet, podcast script, explainer slides), translate the outline in place, export as Markdown, Word, PDF or plain text, delete | `GET /documents/:id`, `GET /documents/:id/export`, `PATCH`, `DELETE`, `POST /documents/:id/practice`, `POST /documents/:id/derive`, `POST /documents/:id/translate` |
 | 10 | New deck | `deck/new` | Practice | Build a deck from pasted notes | `POST /outline`, `POST /decks` |
-| 11 | Deck detail | `deck/[id]` | Practice | Inspect, edit or delete cards; regenerate more | `GET /decks/:id`, `POST /decks/:id/generate`, `PATCH/DELETE /cards/:id` |
+| 11 | Deck detail | `deck/[id]` | Practice | Inspect, edit or delete cards; rename the deck; translate it in place; regenerate more | `GET /decks/:id`, `PATCH /decks/:id`, `POST /decks/:id/translate`, `POST /decks/:id/generate`, `PATCH/DELETE /cards/:id` |
 | 12 | Practice round | `quiz/[deckId]/index` | Practice | One question at a time; multiple choice or fill in the blank; submit round | `GET /decks/:id`, `POST /attempts` |
 | 13 | Result | `quiz/[deckId]/result` | Practice | Accuracy, per-question correctness, expected answer, explanation, next due date | reads the stored result from `lastResult.ts` |
 | 14 | Review queue | `review` | Practice | Due cards across all decks, one by one | `GET /review/queue`, `POST /attempts` |
 | 15 | Photo solve | `solve` | Tools | Photo or pasted image, cropped in the client; routed by content type to a layered question explanation, a candidate list for multiple questions, or note points with self-test cards; selected cards save to a new or existing deck | `POST /solve`, `POST /solve/text`, `POST /decks`, `POST /decks/:id/cards` |
 | 16 | Search | `search` | Tools | Search own outlines and cards; optional synthesised answer with citations; save or export | `POST /search`, `POST /documents` |
-| 17 | Practice entry | `practice` | Practice | Choose a deck to practise; links to photo solve | `GET /decks` |
+| 17 | Practice | `(tabs)/practice` | Tab | Choose a deck to practise; links to photo solve | `GET /decks` |
 | 18 | Profile | `profile` | Account | Nickname, e-mail, totals, seven-day activity | `GET /stats`, `GET /auth/me` |
-| 19 | Settings | `settings` | Account | Change nickname or password, clear wrong answers, delete account, sign out | `PATCH /auth/profile`, `POST /auth/password`, `POST /wrong-items/resolve-all`, `DELETE /auth/account` |
+| 19 | Settings | `settings` | Account | Change nickname or password; switch interface language; edit review preferences (preset, review modes, daily minutes, four recall switches) and personalisation (avatar, icons); clear wrong answers; delete account; sign out | `PATCH /auth/profile`, `POST /auth/password`, `POST /wrong-items/resolve-all`, `DELETE /auth/account` |
 | 20 | New question | `community/new` | Community | Post a question (title and body) | `POST /community/questions` |
 | 21 | Question detail | `community/[id]` | Community | Read answers, post an answer, accept an answer (asker only), delete own question; shared questions hide the reference answer behind a collapsed control | `GET/POST /community/questions/:id...` |
 | 22 | Subject folder | `library/folder` | Library | One subject's outlines and an import button scoped to that subject | `GET /library` |
@@ -149,12 +149,12 @@ All colours, spacing, radii and font sizes are declared once in `client/theme.ts
 
 | Token group | Values | Use |
 |---|---|---|
-| Colour — surfaces | `bg #F6F7FB`, `surface #FFFFFF`, `border #E4E7EF` | Page background, cards, dividers |
-| Colour — text | `text #12172A`, `textMuted #6B7280` | Titles and body; hints and metadata |
-| Colour — brand | `primary #2F5BEA`, `primarySoft #E8EEFF` | Primary buttons, active tab, focus hints |
-| Colour — semantic | `success #16A34A` / `#E7F7EC`, `danger #DC2626` / `#FDECEC`, `warning #B45309` / `#FEF3C7` | Correct, wrong, due and attention states |
+| Colour — surfaces | `bg #F9F8F5`, `surface #FFFFFF`, `surfaceAlt #F2F1EC`, `border #ECE9E2`, `accentSoft #F1ECE3` | Warm off-white page background, white cards, dividers, secondary blocks |
+| Colour — text | `text #2B2A26`, `textMuted #8A8780` | Titles and body; hints and metadata |
+| Colour — brand | `primary #8EAD88`, `primaryDeep #6A8A66`, `primarySoft #EAF2E7`, `accent #C3B39B` | Sage-green primary buttons and active tab, soft green fills, warm camel accent |
+| Colour — semantic | `success #6A8A66` / `#EAF2E7`, `danger #C06057` / `#FAECEA`, `warning #B08543` / `#F8F0E1` | Correct, wrong, due and attention states |
 | Spacing | 4, 8, 12, 16, 24, 32 | Consistent rhythm; screen padding 16 |
-| Radius | 8, 12, 16, 999 | Inputs and buttons 12; cards 16; pills 999 |
+| Radius | 10, 14, 20, 999 | Inputs and buttons 14; cards 20; pills 999 |
 | Font size | 12, 15, 18, 22, 32 | Caption, body, title, heading, display |
 
 ### Shared components
@@ -164,7 +164,7 @@ All colours, spacing, radii and font sizes are declared once in `client/theme.ts
 ### Layout decisions
 
 - **The first screen is the direction, not the question bank.** The home tab renders, in order: `PageHeader` with the day's headline; a "今日复习方向" block showing the top three outlines, each with the reason and the weak points (or a first-run prompt when the library is empty); the "今日专属计划" card with the day's tasks, type chips, reasons and estimated minutes; the "学习状态画像" card with overall mastery and the four mastery levels; a compact statistics row; a search bar linking to `/search`; three quick cards (新建提纲, 开始练习, 拍照解题); and the deck list. A student who opens the app to revise sees where to go before seeing any questions.
-- **Four tabs, two header actions.** The bottom tabs are Home, My library, Wrong answers and Community. Profile is the avatar at the top left of every tab header and Settings is the only action at the top right; everything else (photo solve, per-deck practice, search) is reached from the home quick cards or a list, keeping the tab bar to the four destinations a student uses daily.
+- **Five tabs, two header actions.** The bottom tabs are Home, My library, Practise, Wrong answers and Community; Practise moved into the tab bar on 29 December because it is the screen a student opens before a round. Profile is the avatar at the top left of every tab header and Settings is the only action at the top right; everything else (photo solve, search, study pack) is reached from the home quick cards or a detail screen, keeping the tab bar to five destinations a student uses daily.
 - **One outline, one place for its history.** The library tab shows one folder per subject, each with document count and due count; opening a folder shows its outlines with accuracy and a mastery bar only when at least one round exists, so an untested outline shows no misleading zero.
 - **Empty states are instructions, not blanks.** Every list screen has an explicit empty state that says what to do next (`docs/empty-state-walkthrough.md` records a walkthrough of the 21 screens that existed on 12 December; the subject-folder screen added later reuses the same `Empty` component): an empty library tells the user to create an outline; an empty review queue says no cards are due and that spaced repetition will bring them back; an empty result page explains it may have been opened directly; a library with no components yet says the plan will be built after the first outline.
 - **Honest numbers.** Mastery subtracts the due-card penalty (`min(4 × dueCards, 24)`) on the server, and the client renders exactly the number returned; accuracy is shown only after the first round. No placeholder percentages are shown for untested material.
@@ -218,7 +218,7 @@ The four current screens were captured on 26 December 2026 against the demonstra
 
 ## 3.4 Database design
 
-The schema has thirteen tables, defined in `server/prisma/schema.prisma` and applied through seven Prisma migrations: the four original ones on 11 December 2026 (`init`, `community`, `documents`, `document_subject`) and three added on 25 December for the learner-model extension (`learner_model`, `user_account`, `kp_skipped_count`). SQLite is the provider; every table uses a `cuid()` string primary key and `DateTime` columns defaulting to `now()` where noted. Tables 3.3–3.9 document the original nine tables; Tables 3.10–3.13 add the four learner-model tables.
+The schema has thirteen tables, defined in `server/prisma/schema.prisma` and applied through twelve Prisma migrations: the four original ones on 11 December 2026 (`init`, `community`, `documents`, `document_subject`), three added on 25 December for the learner-model extension (`learner_model`, `user_account`, `kp_skipped_count`), one on 28 December for review preferences (`review_preferences`) and four on 29 December for language and appearance (`language_preferences`, `document_language_swap`, `content_language_swap`, `add_ui_prefs`). Those five later migrations add columns and no tables: `User` gains `reviewPreset`, `reviewTypes`, `dailyMinutes`, four recall switches, `preferredLanguage` and `uiPrefs` (JSON text); `Document`, `Deck`, `Card` and `Question` gain a `language` column plus `alt*` columns that cache the other language version, and `Document` and `Deck` also cache translated titles in `titleZh` / `titleEn`. Keeping the other language in the same row lets a translation switch back and forth without creating duplicate rows; the cost is that derived documents must be excluded from the direction engine with a `kind` filter. SQLite is the provider; every table uses a `cuid()` string primary key and `DateTime` columns defaulting to `now()` where noted. Tables 3.3–3.9 document the original nine tables; Tables 3.10–3.13 add the four learner-model tables.
 
 ### Figure 3.4 — Entity–relationship diagram
 
@@ -424,7 +424,7 @@ Composite index `(userId, subject)` supports the library grouping query per user
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-18，2026-12-26 按最新代码更新）：`server/prisma/schema.prisma` 13 个 model、7 个迁移目录；`server/src/index.ts` 14 个 router 挂载 + 不鉴权的 `/api/health`；`client/app/` 22 个页面 + 2 个 `_layout.tsx`；`client/theme.ts`；`client/components/ui.tsx`；`client/components/MarkdownBlocks.tsx`；`client/lib/api.ts`、`auth.tsx`；`client/app.json`。
+- 核对基线（2026-12-18，2026-12-26 按最新代码更新）：`server/prisma/schema.prisma` 13 个 model、12 个迁移目录；`server/src/index.ts` 14 个 router 挂载 + 不鉴权的 `/api/health`；`client/app/` 22 个页面 + 2 个 `_layout.tsx`；`client/theme.ts`（12-29 暖色换肤）；`client/components/ui.tsx`；`client/components/MarkdownBlocks.tsx`；`client/lib/api.ts`、`auth.tsx`、`i18n.ts`、`en*.ts`；`client/app.json`。
 - 图 3.1、3.2、3.3 目前是可直接读的文本草图（代码块），排版 PDF 前用 draw.io / Excalidraw 重画并统一编号；图 3.4 是 Mermaid `erDiagram`，可先用 mermaid-cli 导出 PNG，再由 schema 核对字段。
 - 界面截图已于 2026-12-26 用演示账号重截并作为 Figure 3.5 插入 3.3（`docs/screenshots/01-home.png` … `04-community.png`，1280×900）；旧版 `docs/logs/shots/2026-12-11/` 不再使用。
 - 文中不写任何未测数字：性能、可用性、Android 真机表现均留给第 6 节；3.3 只说设计取舍与现有代码行为。

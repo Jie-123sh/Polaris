@@ -24,13 +24,13 @@ This section describes how Polaris is built: the toolchain pinned in the two `pa
 | expo-router | `~6.0.0` | `client/package.json` | File-based navigation under `client/app/` |
 | expo-secure-store, expo-document-picker, expo-image-picker | `~15.0.0`, `~14.0.8`, `~17.0.11` | `client/package.json` | Token storage on native, file and camera/gallery pickers |
 
-Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 28 December that baseline was green: both type checks exited 0 and Vitest reported 8 files and 127 passing tests (10 for scheduling, 9 for document extraction, 8 for the direction engine, 4 for outline input chunking, 9 for multi-format export rendering, 12 for the BKT learner model and planner, 6 for photo-result normalisation, vision configuration and OCR caching, and 69 boundary, flow, guest, account, learner-plan, skip/share and permission cases, including one that asserts the tests run with AI disabled).
+Repository layout: `server/` holds the API (`src/`, `prisma/`, `tests/`), `client/` holds the Expo app (`app/`, `components/`, `lib/`, `theme.ts`), and `docs/` holds the planning and report files. No editor configuration is committed; every check is driven from npm scripts or `npx`. The scripts used before each commit are `npx tsc --noEmit` in both `server/` and `client/`, and `npx vitest run` in `server/`. On 29 December that baseline was green: both type checks exited 0 and Vitest reported 11 files and 150 passing tests (10 for scheduling, 9 for document extraction, 8 for the direction engine, 4 for outline input chunking, 9 for multi-format export rendering, 12 for the BKT learner model and planner, 6 for photo-result normalisation, vision configuration and OCR caching, 9 for study-pack derivation, 5 for the derivation API, 9 for review presets and preference persistence, and 69 boundary, flow, guest, account, learner-plan, skip/share and permission cases, including one that asserts the tests run with AI disabled). Test files run one after another (`fileParallelism: false` in `vitest.config.ts`) because they share a single `prisma/test.db` that every file deletes and rebuilds.
 
 ## 4.2 Key technologies and why
 
 - **TypeScript end to end.** The same zod schema library validates bodies on the server and model output inside the AI services; the client imports a hand-written `client/lib/types.ts` that mirrors the JSON responses. Types stop at the network boundary in both directions, so an API change surfaces as a compile error in either package.
 - **Express 4 with a single central error handler.** Express is small enough to read in one sitting and has no opinion about folder structure, which suits a course project with fourteen route files. The cost is that async rejections are not forwarded automatically, so every handler is wrapped by `wrap()` in `server/src/middleware/error.ts`, and every failure shape is produced by one function (`errorHandler`) in the form `{ error: { code, message, details? } }`.
-- **Prisma 6 with SQLite.** A single file database keeps setup and demos trivial and lets integration tests run against a real database without a server process. Prisma supplies typed relations, cascading deletes and generated migrations (seven already committed). SQLite lacks native enums, so columns that would be enums elsewhere (`Card.type`, `Document.kind`, `KpMastery.lastErrorType`, `PlanItem.type`) are strings checked by zod at write time; the trade-off is documented in Section 3.4.
+- **Prisma 6 with SQLite.** A single file database keeps setup and demos trivial and lets integration tests run against a real database without a server process. Prisma supplies typed relations, cascading deletes and generated migrations (twelve already committed). SQLite lacks native enums, so columns that would be enums elsewhere (`Card.type`, `Document.kind`, `KpMastery.lastErrorType`, `PlanItem.type`) are strings checked by zod at write time; the trade-off is documented in Section 3.4.
 - **Stateless JWT instead of server sessions.** The API runs on one process but is called from Expo Web and native builds; a signed token (`sub` = user id, HS256, 7-day expiry) works identically in both, and every handler derives the user from `currentUserId(req)` rather than from request data. Passwords are hashed with bcryptjs at cost 10.
 - **A plain `fetch` AI provider, not a vendor SDK.** `server/src/services/ai/provider.ts` posts to `${AI_BASE_URL}/chat/completions` with `response_format: { type: 'json_object' }` and a 30-second `AbortController`. DeepSeek is the configured default (`AI_MODEL=deepseek-chat`); a separate `AI_VISION_MODEL` is used for images. Swapping provider means changing two environment variables, and a missing key does not break any flow because each AI service has a deterministic fallback.
 - **Local document parsing before any model call.** PDF, DOCX and PPTX files are parsed on the server (`pdfjs-dist`, `jszip`), which costs no tokens and does not depend on a vision model; only images go through the vision model or local Tesseract OCR. Uploads are held in memory (`multer.memoryStorage()`), never written to disk, and only derived text is persisted.
@@ -229,9 +229,28 @@ The quiz screen sends `skippedCardIds` with the round; the attempt route exclude
 
 `server/src/services/export.ts` renders the stored Markdown in four formats behind `GET /api/documents/:id/export?format=md|txt|docx|pdf`. Markdown is returned verbatim; plain text strips heading, quote and list markers and adds a UTF-8 BOM; `.docx` is a valid OOXML package built with JSZip (heading styles, table elements, cell shading for the diagrammatic outline) without adding a dependency; `.pdf` is written as PDF 1.4 with the built-in `STSong-Light` / `UniGB-UCS2-H` font and a ToUnicode map, with line wrapping and pagination implemented in the service. The same parser handles the old list-style outlines and the newer table/cards/colour-tag blocks, and the route sets the correct MIME type and an RFC 5987 `filename*` for Chinese titles.
 
+
+### 4.3.14 Study pack: five derived forms and how they are cleaned
+
+`POST /api/documents/:id/derive` (`server/src/routes/documents.ts`) takes a `type` from `mindmap`, `compare`, `cheatsheet`, `podcast` and `video`, checks that the outline belongs to the caller (404 otherwise), and delegates to `generateDerived()` in `server/src/services/derive.ts`. The title is `source title · 思维导图` (or the English label when the caller's locale is `en`) and the document is stored in the same subject folder with `kind` set to the derived type and `deckId` left empty. A second request without `force` returns the existing row with `reused: true`; `force: true` regenerates the content in place, and the suffix builder strips any existing suffix first so repeated generation does not stack it.
+
+Each form has a prompt, a normaliser and a no-key fallback. The mind-map normaliser strips code fences and small talk, keeps two-space indentation and truncates long lines; the fallback builds first-level branches from the outline headings and bullet points. The comparison table normaliser drops the source header and separator rows, forces four columns (concept, contrast, confusion point, example) and keeps the pitfall list; the fallback writes a legal four-column Markdown table from the outline's own table. The cheat sheet normaliser removes a duplicated top heading, adds the standard title and keeps term tables. The podcast form produces a transcript with host and lecturer lines, and the explainer video produces one H2 page per slide with bullets and narration; its fallback splits the outline by H2. Derived documents are excluded from `GET /library/focus` and from knowledge-component extraction, so the learner profile continues to count only source outlines.
+
+`server/src/services/reviewPresets.ts` builds the three plans returned by `GET /library/focus`. `buildReviewPresets()` receives the direction entries, the derived documents and `dailyMinutes`, and returns `balanced`, `light` and `intensive`, each with a labelled step list; the quiz step's count grows with the daily budget, derived documents are matched to steps by their title suffix (`targetDocId`), and exactly one plan is flagged `recommended` from wrong-answer count and recent accuracy. The four recall switches (`reviewMindmapRecall`, `reviewCompareMask`, `reviewCheatsheetMask`, `reviewPodcastPause`) and the chosen preset, review modes and daily minutes are columns on `User` written through `PATCH /api/auth/profile`, so they follow the account. On the client `StudyPackPanel.tsx` lists and opens the five forms on the document detail screen, and `ReviewPlanCard.tsx` with `ReviewSession.tsx` chains the steps (quiz, mind-map recall, masked comparison, cheat sheet hiding bold terms, podcast pause, Feynman self-rating); none of these screens changes BKT estimates except through a graded answer.
+
+### 4.3.15 Bilingual interface and in-place translation
+
+The client dictionary uses the Chinese source string as the key: `t()` in `client/lib/i18n.ts` looks the string up in `en.ts` (assembled from `en.part1.ts` and `en.part2.ts`, 828 lines together) and returns the key unchanged when no entry exists, so an untranslated string still reads as Chinese rather than breaking. The language is detected from the system locale on first launch, persisted in SecureStore or `localStorage`, and applied by `I18nProvider.tsx`, which remounts the root stack on switch so screens re-render with the new language; `LanguageToggle.tsx` sits on the sign-in screen and in settings. Changing the language also sends `preferredLanguage` to `PATCH /api/auth/profile` so signed-in responses agree with the interface.
+
+On the server, `titleL10n.ts` caches a translated title in `titleZh` / `titleEn` and chooses the title for the caller's `preferredLanguage` in library, plan and deck listings; `communityL10n.ts` localises question and answer text the same way; `deckL10n.ts` and the translate routes implement the in-place switch. `POST /api/documents/:id/translate` with `target: 'zh' | 'en'` returns the document unchanged when it is already in the target language; otherwise it translates title and body, stores the previous version in `altLanguage` / `altTitle` / `altContent` and swaps them, so calling it again switches back without creating a second outline. `POST /api/decks/:id/translate` does the same for a deck title and every card (`altPrompt`, `altOptions`, `altAnswer`, `altExplanation`), and `ai/locale.ts` passes the target language into generation prompts so questions are written in the language the student is studying in. Without a model the route returns the existing text rather than writing an empty translation.
+
+### 4.3.16 Account-bound personalisation
+
+`uiPrefs` is a single JSON column on `User` validated by zod as an object and capped at 50,000 serialised characters (400 `UI_PREFS_TOO_LARGE`), returned by `/auth/me`, `/auth/login` and `PATCH /auth/profile`. The client wraps it in `CustomizationProvider.tsx`: `customization.ts` holds the defaults and sanitiser for the avatar choice, folder icons keyed by subject, deck icons keyed by deck id and pinned document ids, and `PersonalizeSheet.tsx` opens on long-press to edit them. `FolderIconPicker.tsx` and `DeckIcon.tsx` render the chosen icon from `folderIcons.ts`, while `PATCH /decks/:id` lets a deck be renamed in place. Because the object travels with the account, the same student sees the same icons and pins on another device after sign-in.
+
 ## 4.4 Important code components
 
-Table 4.1 lists the files that carry rules or shared behaviour, with line counts taken from the tree on 27 December 2026; helper files under 50 lines are grouped with the component they serve. Screens are covered in Section 3.2 and are not repeated here.
+Table 4.1 lists the files that carry rules or shared behaviour, with line counts taken from the tree on 29 December 2026; helper files under 50 lines are grouped with the component they serve. Screens are covered in Section 3.2 and are not repeated here.
 
 ### Table 4.1 — Key server components
 
@@ -243,53 +262,71 @@ Table 4.1 lists the files that carry rules or shared behaviour, with line counts
 | `server/src/middleware/auth.ts` | 35 | `signToken()` (7-day JWT), `requireAuth()`, `currentUserId()` |
 | `server/src/middleware/error.ts` | 64 | `ApiError`, `wrap()`, mapping of `ApiError`, `MulterError`, `ZodError` and unknown errors to one JSON shape |
 | `server/src/lib/srs.ts` | 74 | Pure scheduling: `qualityFromAnswer()`, `scheduleReview()`, `isDue()`, easiness bounds |
-| `server/src/routes/auth.ts` | 217 | Register (allocates the 8-digit account), login by account/e-mail, guest mode, `/me`, nickname change, password change, account deletion with plan cleanup |
-| `server/src/routes/decks.ts` | 269 | Deck list/create/detail/delete, add questions, deck creation from pre-built cards, adding selected cards to an existing deck, optional `kpId` filter, response mappers `deckToJson()`/`cardToJson()` |
-| `server/src/routes/outline.ts` | 104 | Upload filter and 20 MB limit, `POST /extract`, `POST /` outline generation |
-| `server/src/routes/documents.ts` | 275 | Outline CRUD, Markdown-to-text conversion, `POST /:id/practice` one-deck-per-outline rule and component extraction |
-| `server/src/routes/cards.ts` | 56 | Manual correction and deletion of an individual card |
+| `server/src/routes/auth.ts` | 280 | Register (allocates the 8-digit account), login by account/e-mail, guest mode, `/me`, nickname change, password change, account deletion with plan cleanup |
+| `server/src/routes/decks.ts` | 308 | Deck list/create/detail/delete, add questions, deck creation from pre-built cards, adding selected cards to an existing deck, optional `kpId` filter, response mappers `deckToJson()`/`cardToJson()` |
+| `server/src/routes/outline.ts` | 107 | Upload filter and 20 MB limit, `POST /extract`, `POST /` outline generation |
+| `server/src/routes/documents.ts` | 462 | Outline CRUD, Markdown-to-text conversion, `POST /:id/practice` one-deck-per-outline rule and component extraction |
+| `server/src/routes/cards.ts` | 61 | Manual correction and deletion of an individual card |
 | `server/src/routes/attempts.ts` | 199 | Round grading, `compareAnswer()`, skipped cards, transactional attempt/answer/wrong-item/BKT update |
-| `server/src/routes/library.ts` | 339 | Grouped library, `toEntry()` accuracy and mastery, `planFor()`, weak-point and section extraction, profile assembly |
+| `server/src/routes/library.ts` | 455 | Grouped library, `toEntry()` accuracy and mastery, `planFor()`, weak-point and section extraction, profile assembly |
 | `server/src/routes/review.ts` | 82 | Cross-deck due queue ordered by `dueAt`, optional deck filter, deferral (`POST /skip`) |
-| `server/src/routes/wrongItems.ts` | 86 | Wrong-answer list, resolve one, resolve all |
-| `server/src/routes/community.ts` | 213 | Questions, answers, accept transaction, owner-only delete |
-| `server/src/routes/search.ts` | 23 | Query validation (2–200 characters) and call to `searchMaterials()` |
-| `server/src/routes/solve.ts` | 52 | Image-only 8 MB upload with `mode` calling `analyzeImage()`; `POST /text` calls `analyzeText()` on 4–8,000 characters |
+| `server/src/routes/wrongItems.ts` | 114 | Wrong-answer list, resolve one, resolve all |
+| `server/src/routes/community.ts` | 226 | Questions, answers, accept transaction, owner-only delete |
+| `server/src/routes/search.ts` | 25 | Query validation (2–200 characters) and call to `searchMaterials()` |
+| `server/src/routes/solve.ts` | 54 | Image-only 8 MB upload with `mode` calling `analyzeImage()`; `POST /text` calls `analyzeText()` on 4–8,000 characters |
 | `server/src/routes/stats.ts` | 74 | Totals, 7-day daily series built in local time |
-| `server/src/routes/plan.ts` | 82 | Plan read/generate, daily budget and item skip |
-| `server/src/services/ai/provider.ts` | 91 | Card generation: retry loop, timeout, JSON extraction, fallback switch |
-| `server/src/services/ai/types.ts` | 45 | `draftCardSchema`, `aiResponseSchema`, `sanitizeCard()` |
+| `server/src/routes/plan.ts` | 86 | Plan read/generate, daily budget and item skip |
+| `server/src/services/ai/provider.ts` | 92 | Card generation: retry loop, timeout, JSON extraction, fallback switch |
+| `server/src/services/ai/types.ts` | 46 | `draftCardSchema`, `aiResponseSchema`, `sanitizeCard()` |
 | `server/src/services/ai/fallback.ts` | 117 | Deterministic card generator used without a key or after model failure |
-| `server/src/services/ai/prompts.ts` | 148 | System and user prompts for cards, solve (question and notes modes), outline and search |
-| `server/src/services/ai/outline.ts` | 243 | Outline generation, 45,000-character chunking and sentence-grouping fallback |
-| `server/src/services/ai/search.ts` | 313 | Retrieval, scoring, snippets, answer grounding and citation filter |
-| `server/src/services/ai/vision.ts` | 384 | `resolveVisionConfig()` gating vision calls to explicit `AI_VISION_MODEL`, vision or text model call by mode, `normalizeSolve()` shaping, `prepareLanguageCache()` + Tesseract OCR worker with `.ocr` cache, OCR-then-text fallback, 422 codes |
+| `server/src/services/ai/prompts.ts` | 314 | System and user prompts for cards, solve (question and notes modes), outline and search |
+| `server/src/services/ai/outline.ts` | 251 | Outline generation, 45,000-character chunking and sentence-grouping fallback |
+| `server/src/services/ai/search.ts` | 319 | Retrieval, scoring, snippets, answer grounding and citation filter |
+| `server/src/services/ai/vision.ts` | 388 | `resolveVisionConfig()` gating vision calls to explicit `AI_VISION_MODEL`, vision or text model call by mode, `normalizeSolve()` shaping, `prepareLanguageCache()` + Tesseract OCR worker with `.ocr` cache, OCR-then-text fallback, 422 codes |
 | `server/src/services/doc/read.ts` | 141 | `detectDocKind()`, PDF via pdfjs, DOCX/PPTX via JSZip, readable 422 errors |
 | `server/src/services/learner/bkt.ts` | 113 | Pure BKT update, parameters, level assessment and error classification |
 | `server/src/services/learner/kc.ts` | 380 | Component extraction (model/fallback), card tagging, lazy ensure helpers |
 | `server/src/services/learner/planner.ts` | 244 | Deterministic plan scheduler with daily budget, prerequisite and skip rules |
-| `server/src/services/learner/engine.ts` | 479 | Transactional attempt→BKT updates, profile builder, plan create/load |
+| `server/src/services/learner/engine.ts` | 518 | Transactional attempt→BKT updates, profile builder, plan create/load |
 | `server/src/services/export.ts` | 859 | Markdown / text / DOCX / PDF rendering of outlines and search results |
 | `server/src/services/outlineDoc.ts` | 332 | Parse/serialise the diagrammatic outline Markdown and its colour tags |
+| `server/src/services/derive.ts` | 568 | Five study-pack forms: prompts, per-form normalisers, no-key fallbacks, stable title suffix |
+| `server/src/services/reviewPresets.ts` | 322 | `buildReviewPresets()`: three preset plans, budget scaling, recommended choice, derived-document matching |
+| `server/src/services/titleL10n.ts` | 200 | Translated-title cache (`titleZh` / `titleEn`) and locale-aware title lookup |
+| `server/src/services/deckL10n.ts` | 206 | In-place deck translation with `alt*` cache and switch-back |
+| `server/src/services/communityL10n.ts` | 173 | Locale-aware question and answer text |
+| `server/src/services/ai/locale.ts` | 13 | Target-language helper passed into generation prompts |
 
 ### Table 4.2 — Key client components
 
 | File | Lines | Responsibility |
 |---|---|---|
-| `client/lib/api.ts` | 160 | Base URL, token storage (SecureStore / `localStorage`), `request()` with unified error messages, `uploadRequest()`, `api.raw` and `api.get/post/patch/del/upload` |
-| `client/lib/auth.tsx` | 90 | `AuthProvider`: restore token on start via `/auth/me`, `signIn`, `signUp`, `signInAsGuest`, `signOut`, `refreshUser` |
-| `client/lib/doc.ts` | 133 | Outline/search Markdown conversion and four-format export (web download, native `Share`) |
+| `client/lib/api.ts` | 245 | Base URL, token storage (SecureStore / `localStorage`), `request()` with unified error messages, `uploadRequest()`, `api.raw` and `api.get/post/patch/del/upload` |
+| `client/lib/auth.tsx` | 97 | `AuthProvider`: restore token on start via `/auth/me`, `signIn`, `signUp`, `signInAsGuest`, `signOut`, `refreshUser` |
+| `client/lib/doc.ts` | 178 | Outline/search Markdown conversion and four-format export (web download, native `Share`) |
 | `client/lib/outlineDoc.ts` | 221 | Client-side parser/renderer for the diagrammatic outline format and inline colour tags |
-| `client/lib/shareCard.ts` | 63 | One-tap share of a question to the community, with answer hidden from the preview |
+| `client/lib/shareCard.ts` | 64 | One-tap share of a question to the community, with answer hidden from the preview |
 | `client/lib/lastResult.ts` | 13 | Hands the round result from the quiz screen to the result screen without a second request |
-| `client/lib/types.ts` | 256 | TypeScript shapes of API payloads used across screens |
-| `client/components/ui.tsx` | 323 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
-| `client/components/MarkdownBlocks.tsx` | 256 | Renders the diagrammatic outline blocks (lead, head, paragraph, table, cards, red box) |
-| `client/components/FolderIcon.tsx` | 46 | Shared subject-folder icon |
-| `client/components/SolveResultView.tsx` | 756 | Renders a solve result by content type: layered hints, steps and answer for questions, candidate picker for multiple questions, points and selectable self-test cards for notes |
+| `client/lib/types.ts` | 309 | TypeScript shapes of API payloads used across screens |
+| `client/components/ui.tsx` | 693 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
+| `client/components/MarkdownBlocks.tsx` | 320 | Renders the diagrammatic outline blocks (lead, head, paragraph, table, cards, red box) |
+| `client/components/FolderIcon.tsx` | 500 | Shared subject-folder icon |
+| `client/components/SolveResultView.tsx` | 749 | Renders a solve result by content type: layered hints, steps and answer for questions, candidate picker for multiple questions, points and selectable self-test cards for notes |
 | `client/components/ImageCropper.tsx` | 295 | Four-corner drag crop over the chosen photo before upload, with confirm and full-image actions |
 | `client/lib/cropMath.ts` | 70 | Pure crop geometry: move and resize by corner, 6% minimum side, pixel crop mapping, upload downscaling bound |
-| `client/theme.ts` | 42 | Colour, spacing, radius and font-size tokens; no screen hard-codes values |
+| `client/theme.ts` | 55 | Colour, spacing, radius and font-size tokens; no screen hard-codes values |
+| `client/lib/i18n.ts` | 88 | `t()` lookup with Chinese source strings as keys, language detection, persistence and `applyLang()` |
+| `client/lib/en.ts` | 4 | English dictionary assembled from `en.part1.ts` (382) and `en.part2.ts` (442) |
+| `client/components/I18nProvider.tsx` | 69 | Language context; remounts the root stack on switch and syncs `preferredLanguage` |
+| `client/lib/customization.ts` | 171 | `uiPrefs` defaults, types and sanitiser for avatar, icons and pins |
+| `client/components/CustomizationProvider.tsx` | 255 | Loads and persists `uiPrefs` through `PATCH /auth/profile` |
+| `client/components/PersonalizeSheet.tsx` | 547 | Long-press sheet for avatar, folder and deck icons and pinned documents |
+| `client/components/StudyPackPanel.tsx` | 302 | Lists the five derived forms on document detail and triggers generation or reuse |
+| `client/components/ReviewPlanCard.tsx` | 472 | Three preset plan cards with steps and a start action |
+| `client/components/ReviewSession.tsx` | 521 | Chains preset steps (quiz, mind-map recall, masked comparison, podcast pause, Feynman self-rating) |
+| `client/components/MindMapView.tsx` | 287 | Vertical mind-map outline with collapse-to-recall |
+| `client/components/PodcastPlayer.tsx` | 253 | Two-voice script player with pause on host questions |
+| `client/components/VideoOverviewPlayer.tsx` | 244 | Slide-by-slide explainer view |
 
 Two implementation patterns repeat across the client and are worth naming. Every screen that fetches data keeps three explicit states — loading, error text, and content (often with an `Empty` branch) — using the shared components, so a failed request never leaves a blank page. The home screen and tabs use `useFocusEffect` rather than `useEffect` so returning from a practice round or an outline refreshes due counts and direction without a manual reload.
 
@@ -297,10 +334,10 @@ Two implementation patterns repeat across the client and are worth naming. Every
 
 ## 写作说明（给组内看，不进报告）
 
-- 核对基线（2026-12-26）：`server/package.json`、`client/package.json`、`client/app.json`；`server/src/index.ts`、`env.ts`、`db.ts`、`middleware/auth.ts`、`middleware/error.ts`、`lib/srs.ts`、全部 14 个路由文件、`services/ai/`（provider、types、fallback、prompts、outline、search、vision）、`services/doc/read.ts`、`services/export.ts`、`services/outlineDoc.ts`、`services/learner/`（bkt、engine、kc、planner）；`client/lib/api.ts`、`auth.tsx`、`doc.ts`、`outlineDoc.ts`、`shareCard.ts`、`lastResult.ts`、`components/ui.tsx`、`components/MarkdownBlocks.tsx`、`components/FolderIcon.tsx`、`theme.ts`、`app/(tabs)/index.tsx`、`app/quiz/[deckId]/index.tsx`、`result.tsx`、`app/library/new.tsx`。运行环境版本为当机实测（Node 22.23.4 / npm 10.9.9）；Vitest 解析版本 2.1.9。
-- 表 4.1/4.2 的 48 行行数于 2026-12-28 按当前源码重算（不含测试）：12-27 已重算过一遍（当时 45 行，其中 30 行与 12-26 旧值差 1～17 行），12-28 补入 12-27 新增的 `SolveResultView.tsx` / `ImageCropper.tsx` / `cropMath.ts` 3 个客户端文件，并把改过的 `routes/decks.ts`、`routes/solve.ts`、`services/ai/prompts.ts`、`services/ai/vision.ts` 更新到当前行数；若后续改动代码，定稿前再重算。
+- 核对基线（2026-12-29）：`server/package.json`、`client/package.json`、`client/app.json`；`server/src/index.ts`、`env.ts`、`db.ts`、`middleware/auth.ts`、`middleware/error.ts`、`lib/srs.ts`、全部 14 个路由文件、`services/ai/`（provider、types、fallback、prompts、outline、search、vision）、`services/doc/read.ts`、`services/export.ts`、`services/outlineDoc.ts`、`services/learner/`（bkt、engine、kc、planner）；`client/lib/api.ts`、`auth.tsx`、`doc.ts`、`outlineDoc.ts`、`shareCard.ts`、`lastResult.ts`、`components/ui.tsx`、`components/MarkdownBlocks.tsx`、`components/FolderIcon.tsx`、`theme.ts`、`app/(tabs)/index.tsx`、`app/quiz/[deckId]/index.tsx`、`result.tsx`、`app/library/new.tsx`；12-29 新增核对 `services/derive.ts`、`reviewPresets.ts`、`titleL10n.ts`、`deckL10n.ts`、`communityL10n.ts`、`lib/i18n.ts`、`lib/en.part1-2.ts`、`lib/customization.ts`、`components/StudyPackPanel.tsx`、`ReviewPlanCard.tsx`、`ReviewSession.tsx`、`MindMapView.tsx`、`PodcastPlayer.tsx`、`VideoOverviewPlayer.tsx`、`PersonalizeSheet.tsx`。运行环境版本为当机实测（Node 22.23.4 / npm 10.9.9）；Vitest 解析版本 2.1.9。
+- 表 4.1/4.2 于 2026-12-29 按当前源码重算（不含测试）：原 48 行中 30 行行数有变（最多 `tabs/index.tsx` 之外的大文件如 `prompts.ts` 148 → 314、`library.ts` 339 → 455、`ui.tsx` 323 → 693、`FolderIcon.tsx` 46 → 500），并补入 12-29 新增的 6 个服务端文件与 12 个客户端文件，两表共 66 行；若后续改动代码，定稿前再重算。
 - 4.3.3 已如实写明客户端暂未传 `usedExplanation`（quality=4 分支目前只被单测覆盖）；若提交前补上该参数，需同步改这一句和第 5 节测试说明。
 - 4.3.1 的伪代码块和 4.3.4 的分支表可直接排版；若需要流程图，建议用 draw.io 画一张「材料 → 提纲 → 卡组 → 练习 → 方向」总图替换 4.3.1 的代码块，编号 4.1。
 - 未写任何未实测内容：性能（P95、冷启动）、可用性测试、APK 与真机表现仍留第 6 节；如后续测了，只回填第 6 节，不动本节。
 - 术语沿用 01–03：outline、deck、practice round（不写 attempt，除非指表名/字段）、direction engine、mastery、wrong answer、due、section；`documents` 只作表名，产品对象一律写 outline（或 document，仅指存储记录时）。
-- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 8 文件 127 例全过（测试 setup 强制关闭 AI，不联网）；`client` 下 `npx tsc --noEmit` 退出 0。用例数演进：34/3 文件（12-24 前）→ 62/4（12-24 补主链路/方向/社区）→ 65（12-25 早加游客 3 例）→ 67（12-25 午加超长材料 2 例）→ 76/5（12-25 下午加多格式导出）→ 79（12-25 加图解提纲分段）→ 119/7（12-25 晚加学习者测试 12 例、导出与提纲测试增至 9/4 例、`boundary.test.ts` 增至 67 例）→ 124/8（12-27 加 `vision.test.ts` 3 例、`boundary.test.ts` 增至 69 例）；端点 39 → 43（新增 `/plan` 3 个端点与 `POST /review/skip` 1 个）→ 45（新增 `POST /decks/:id/cards` 与 `POST /solve/text`）；12-28 晚 `vision.test.ts` 补视觉配置解析与 OCR 缓存 3 例后测试总数 124 → 127（8 文件）。
+- 本节自检：`server` 下 `npx tsc --noEmit` 退出 0、`npx vitest run` 11 文件 150 例全过（测试 setup 强制关闭 AI，不联网，文件串行）；`client` 下 `npx tsc --noEmit` 退出 0。用例数演进：34/3 文件（12-24 前）→ 62/4（12-24 补主链路/方向/社区）→ 65（12-25 早加游客 3 例）→ 67（12-25 午加超长材料 2 例）→ 76/5（12-25 下午加多格式导出）→ 79（12-25 加图解提纲分段）→ 119/7（12-25 晚加学习者测试 12 例、导出与提纲测试增至 9/4 例、`boundary.test.ts` 增至 67 例）→ 124/8（12-27 加 `vision.test.ts` 3 例、`boundary.test.ts` 增至 69 例）；端点 39 → 43（新增 `/plan` 3 个端点与 `POST /review/skip` 1 个）→ 45（新增 `POST /decks/:id/cards` 与 `POST /solve/text`）→ 49（12-29 新增 `POST /documents/:id/derive`、`POST /documents/:id/translate`、`POST /decks/:id/translate`、`PATCH /decks/:id`）；12-28 晚 `vision.test.ts` 补视觉配置解析与 OCR 缓存 3 例后 124 → 127；12-29 加 `derive.test.ts` 9、`derive-api.test.ts` 5、`review-presets.test.ts` 9 后 127 → 150（11 文件）。
