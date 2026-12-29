@@ -2,6 +2,7 @@ import { t } from "../../lib/i18n";import Ionicons from '@expo/vector-icons/Ioni
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import AuthBackdrop from '../../components/AuthBackdrop';
 import { Button, ErrorText, Field, Screen } from '../../components/ui';
 import { LanguagePill } from '../../components/LanguageToggle';
 import { useAuth } from '../../lib/auth';
@@ -48,7 +49,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <Screen>
+    <Screen backdrop={<AuthBackdrop />}>
       <LanguagePill style={{ marginBottom: spacing.sm }} />
       <View style={styles.hero}>
         <View style={styles.logoBadge}>

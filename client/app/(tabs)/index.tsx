@@ -1,7 +1,7 @@
 import { t, getLang } from "../../lib/i18n";import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import DeckIcon from '../../components/DeckIcon';
 import PersonalizeSheet from '../../components/PersonalizeSheet';
 import { useCustomization } from '../../components/CustomizationProvider';
@@ -180,6 +180,12 @@ export default function HomeScreen() {
   return (
     <Screen maxWidth={1120}>
       <View style={styles.hero}>
+        <Image
+          source={require('../../assets/backgrounds/home-hero-bg.jpg')}
+          style={styles.heroBg}
+          resizeMode="cover"
+        />
+        <View style={styles.heroTint} pointerEvents="none" />
         <View style={styles.heroTop}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroDate}>{t("{0}月{1}日 · {2}", { 0:
@@ -402,12 +408,19 @@ function DistPill({ label, count, color }: {label: string;count: number;color: s
 const styles = StyleSheet.create({
   // 鼠尾草绿 Hero 卡：问候 + 日期 + 3 个小胶囊
   hero: {
+    position: 'relative',
+    overflow: 'hidden',
     backgroundColor: colors.primary,
     borderRadius: 24,
     padding: spacing.lg,
     paddingBottom: spacing.lg,
     marginBottom: spacing.md,
     boxShadow: '0 8px 22px rgba(126, 155, 121, 0.30)'
+  },
+  heroBg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 1 },
+  heroTint: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(48, 78, 48, 0.08)'
   },
   heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   heroDate: { fontSize: 12, color: 'rgba(255,255,255,0.82)', fontWeight: '600', letterSpacing: 0.4 },

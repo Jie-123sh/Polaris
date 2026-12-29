@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../../lib/api';
 import type { User } from '../../lib/types';
 import { Button, ErrorText, Field, PageTitle, Screen } from '../../components/ui';
+import AuthBackdrop from '../../components/AuthBackdrop';
 import { LanguagePill } from '../../components/LanguageToggle';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
@@ -48,7 +49,7 @@ export default function RegisterScreen() {
   // 注册完成页：明确展示分配到的数字账号，用户确认后点按钮去登录页用账号登录
   if (assignedAccount) {
     return (
-      <Screen>
+      <Screen backdrop={<AuthBackdrop />}>
         <PageTitle title={t("注册成功，请记好你的账号")} subtitle={t("登录不使用邮箱，下次用下面这串数字账号登录")} />
 
         <View style={styles.accountCard}>
@@ -82,7 +83,7 @@ export default function RegisterScreen() {
   }
 
   return (
-    <Screen>
+    <Screen backdrop={<AuthBackdrop />}>
       <LanguagePill style={{ marginBottom: spacing.sm }} />
       <PageTitle title={t("创建账号")} subtitle={t("只需邮箱和密码，系统会分配一个专属数字账号供以后登录")} />
 

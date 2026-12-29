@@ -1,5 +1,5 @@
-import { t } from "../lib/i18n";import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { t } from "../lib/i18n";import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Avatar from '../components/Avatar';
 import PersonalizeSheet from '../components/PersonalizeSheet';
@@ -9,6 +9,7 @@ import { LanguageSegment } from '../components/LanguageToggle';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { AVATAR_PRESETS } from '../lib/customization';
+import type { Library, Stats } from '../lib/types';
 import { colors, fontSize, radius, spacing } from '../theme';
 
 type Panel = 'nickname' | 'password' | 'preset' | 'budget' | 'types' | null;
@@ -35,6 +36,27 @@ export default function SettingsScreen() {
   const { user, signOut, refreshUser, updateProfile } = useAuth();
   const { prefs, avatarPreset, setAvatar, resetAll } = useCustomization();
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [counts, setCounts] = useState<{ folders: number; decks: number; docs: number } | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      Promise.all([api.get<Library>('/library'), api.get<Stats>('/stats')])
+        .then(([library, stats]) => {
+          if (!cancelled) {
+            setCounts({
+              folders: library.summary.subjects,
+              decks: stats.decks,
+              docs: library.summary.documents,
+            });
+          }
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
 
   const [panel, setPanel] = useState<Panel>(null);
   const [nickname, setNickname] = useState(user?.nickname ?? '');
@@ -44,6 +66,7 @@ export default function SettingsScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -60,6 +83,7 @@ export default function SettingsScreen() {
     setPanel(panel === next ? null : next);
     setConfirmClear(false);
     setConfirmDelete(false);
+    setConfirmReset(false);
   };
 
   const savePref = async (patch: Record<string, unknown>, okText = t("复习偏好已保存并同步")) => {
@@ -172,8 +196,20 @@ export default function SettingsScreen() {
   const docCustom = Object.values(prefs.docMarks).filter(
     (mark) => mark.color || mark.starred || mark.pinned,
   ).length;
+  const avatarCustom = avatarPreset !== 'initial' ? 1 : 0;
+  const totalCustom = folderCustom + deckCustom + docCustom + avatarCustom;
+  useEffect(() => {
+    setConfirmReset(false);
+  }, [totalCustom]);
   const restoreAll = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      setError(null);
+      setMessage(null);
+      return;
+    }
     resetAll();
+    setConfirmReset(false);
     setError(null);
     setMessage(t("已恢复默认外观"));
   };
@@ -194,7 +230,12 @@ export default function SettingsScreen() {
       </CardBox>
 
       <CardBox>
-        <Text style={styles.groupLabel}>{t("个性外观")}</Text>
+        <View style={styles.sectionHead}>
+          <Text style={styles.groupLabel}>{t("个性外观")}</Text>
+          <Text style={styles.sectionSummary}>
+            {totalCustom > 0 ? t("已自定义 {0} 项", { 0: totalCustom }) : t("均为默认")}
+          </Text>
+        </View>
         <Pressable style={({ pressed }) => [styles.item, pressed && { backgroundColor: colors.surfaceAlt }]} onPress={() => setAvatarOpen(true)}>
           <View style={styles.appearanceRow}>
             <Avatar size={40} preset={avatarPreset} name={user?.nickname ?? ''} />
@@ -205,22 +246,52 @@ export default function SettingsScreen() {
           </View>
           <Text style={styles.itemValue}>{t("更换 ›")}</Text>
         </Pressable>
-        <View style={styles.item}>
-          <Text style={styles.itemLabel}>{t("已自定义")}</Text>
-          <Text style={styles.itemValue}>
-            {t("文件夹 {0} · 卡组 {1} · 文档 {2}", { 0: folderCustom, 1: deckCustom, 2: docCustom })}
+        <View style={styles.appearanceBody}>
+          <View style={styles.shortcutRow}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/outline' as never)}
+              style={({ pressed }) => [styles.shortcutChip, pressed && styles.shortcutChipPressed]}>
+              <Text style={styles.shortcutChipText}>
+                {t("文件夹 {0} ›", { 0: counts ? counts.folders : '…' })}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/' as never)}
+              style={({ pressed }) => [styles.shortcutChip, pressed && styles.shortcutChipPressed]}>
+              <Text style={styles.shortcutChipText}>
+                {t("卡组 {0} ›", { 0: counts ? counts.decks : '…' })}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/documents' as never)}
+              style={({ pressed }) => [styles.shortcutChip, pressed && styles.shortcutChipPressed]}>
+              <Text style={styles.shortcutChipText}>
+                {t("文档 {0} ›", { 0: counts ? counts.docs : '…' })}
+              </Text>
+            </Pressable>
+          </View>
+          <Text style={styles.appearanceHint}>
+            {t("长按文件夹、卡组或文档即可更换样式、标色或置顶")}
           </Text>
+          {totalCustom > 0 ?
+          <Pressable
+            onPress={restoreAll}
+            accessibilityRole="button"
+            accessibilityLabel={confirmReset ? t("再点一次确认恢复") : t("恢复全部默认")}
+            style={({ pressed }) => [
+            styles.resetBtn,
+            confirmReset && styles.resetBtnConfirm,
+            pressed && { opacity: 0.75 }]
+            }>
+              <Text style={[styles.resetBtnText, confirmReset && { color: colors.danger }]}>
+                {confirmReset ? t("再点一次确认恢复") : t("恢复全部默认")}
+              </Text>
+            </Pressable> :
+          null}
         </View>
-        <Text style={styles.appearanceHint}>
-          {t("在「我的库」长按文件夹、首页长按卡组、文档列表或文件夹里长按文档，即可更换图标、主题色或置顶")}
-        </Text>
-        <Button
-          label={t("恢复全部默认")}
-          size="sm"
-          variant="soft"
-          onPress={restoreAll}
-          style={{ marginTop: spacing.sm }}
-        />
       </CardBox>
 
       <CardBox>
@@ -486,7 +557,32 @@ const styles = StyleSheet.create({
   optTitle: { fontSize: fontSize.body, fontWeight: '700', color: colors.text },
   optDesc: { fontSize: fontSize.caption, color: colors.textMuted, marginTop: 3, lineHeight: 18 },
   appearanceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  appearanceHint: { fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18, paddingBottom: spacing.xs },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+  sectionSummary: { fontSize: fontSize.caption, color: colors.textMuted },
+  appearanceBody: { paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: 8 },
+  appearanceHint: { fontSize: fontSize.caption, color: colors.textMuted, lineHeight: 18 },
+  shortcutRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  shortcutChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border
+  },
+  shortcutChipPressed: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  shortcutChipText: { fontSize: fontSize.caption, fontWeight: '600', color: colors.text },
+  resetBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface
+  },
+  resetBtnConfirm: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
+  resetBtnText: { fontSize: fontSize.caption, fontWeight: '600', color: colors.textMuted },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   optChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
   optChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },

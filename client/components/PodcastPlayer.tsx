@@ -1,6 +1,6 @@
 import { t, speechLangFor } from "../lib/i18n";import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import * as Speech from 'expo-speech';
 import { colors, radius, spacing } from '../theme';
 
@@ -29,6 +29,7 @@ export default function PodcastPlayer({ markdown, initialAutoPause = false }: {m
   const [rate, setRate] = useState(1);
   const [autoPause, setAutoPause] = useState(initialAutoPause);
   const [waitingQuestion, setWaitingQuestion] = useState(false);
+  const [trackWidth, setTrackWidth] = useState(0);
   const autoPauseRef = useRef(autoPause);
   const sessionRef = useRef(0);
   const listRef = useRef<View>(null);
@@ -118,6 +119,22 @@ export default function PodcastPlayer({ markdown, initialAutoPause = false }: {m
   const totalChars = turns.reduce((s, t) => s + t.text.length, 0);
   const estSeconds = Math.max(1, Math.round(totalChars / 4.6));
   const estLabel = `${Math.floor(estSeconds / 60)}:${String(estSeconds % 60).padStart(2, '0')}`;
+  const progressPct =
+  turns.length > 0 && current >= 0 ?
+  Math.min(100, Math.max(0, (current + (playing ? 0.5 : 1)) / turns.length * 100)) :
+  0;
+
+  const seekFromPress = (event: GestureResponderEvent) => {
+    if (!turns.length || trackWidth <= 0) return;
+    const native = event.nativeEvent as unknown as { locationX?: number; offsetX?: number };
+    const x = typeof native.locationX === 'number' ? native.locationX : native.offsetX;
+    if (typeof x !== 'number' || !Number.isFinite(x)) return;
+    const ratio = Math.min(0.999, Math.max(0, x / trackWidth));
+    const target = Math.min(turns.length - 1, Math.floor(ratio * turns.length));
+    sessionRef.current += 1;
+    setWaitingQuestion(false);
+    speakIndex(target);
+  };
 
   return (
     <View style={styles.wrap}>
@@ -133,14 +150,20 @@ export default function PodcastPlayer({ markdown, initialAutoPause = false }: {m
           <Text style={styles.estText}>{t("约 {0}", { 0: estLabel })}</Text>
         </View>
 
-        <View style={styles.progressTrack}>
-          <View
-            style={[
-            styles.progressFill,
-            { width: turns.length && current >= 0 ? `${(current + (playing ? 0.5 : 1)) / turns.length * 100}%` : '0%' }]
-            }
-          />
-        </View>
+        <Pressable
+          onPress={seekFromPress}
+          onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+          disabled={!turns.length}
+          accessibilityRole="adjustable"
+          accessibilityLabel={t("播放进度")}
+          style={styles.progressHit}>
+          <View pointerEvents="none" style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPct}%` as `${number}%` }]} />
+            {current >= 0 ?
+            <View style={[styles.progressKnob, { left: `${Math.min(98, progressPct)}%` as `${number}%` }]} /> :
+            null}
+          </View>
+        </Pressable>
 
         <View style={styles.controls}>
           <Pressable
@@ -231,8 +254,25 @@ const styles = StyleSheet.create({
   heroTag: { color: '#fff', fontSize: 16, fontWeight: '800' },
   heroSub: { color: 'rgba(255,255,255,0.78)', fontSize: 12, marginTop: 3 },
   estText: { color: 'rgba(255,255,255,0.9)', fontSize: 13, fontWeight: '700' },
-  progressTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', marginTop: spacing.lg, overflow: 'hidden' },
-  progressFill: { height: 4, backgroundColor: '#EFE3C8' },
+  progressHit: { marginTop: spacing.sm, paddingVertical: 10, justifyContent: 'center' },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    overflow: 'visible'
+  },
+  progressFill: { height: 6, borderRadius: 3, backgroundColor: '#EFE3C8' },
+  progressKnob: {
+    position: 'absolute',
+    top: -3,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginLeft: -6,
+    backgroundColor: '#FFFDF9',
+    borderWidth: 2,
+    borderColor: '#EFE3C8'
+  },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginTop: spacing.md },
   ctrlBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   playBtn: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFFDF9', alignItems: 'center', justifyContent: 'center' },

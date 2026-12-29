@@ -17,6 +17,8 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
+import AvatarFace from './Avatar';
+import { useCustomization } from './CustomizationProvider';
 import { usePreviewMode } from '../lib/previewMode';
 import { colors, fontSize, radius, spacing } from '../theme';
 
@@ -25,7 +27,7 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 /** 页面最大宽度：手机端占满，电脑浏览器居中显示，不把卡片拉成一条 */
 const CONTENT_MAX_WIDTH = 560;
 
-export function Screen({ children, scroll = true, maxWidth }: {children: ReactNode;scroll?: boolean;maxWidth?: number;}) {
+export function Screen({ children, scroll = true, maxWidth, backdrop }: {children: ReactNode;scroll?: boolean;maxWidth?: number;backdrop?: ReactNode;}) {
   const { mobilePreview } = usePreviewMode();
   const body =
   <View
@@ -40,6 +42,7 @@ export function Screen({ children, scroll = true, maxWidth }: {children: ReactNo
 
   return (
     <SafeAreaView style={[styles.screen, mobilePreview && { backgroundColor: '#EDEBE4' }]} edges={['top', 'left', 'right']}>
+      {backdrop}
       {scroll ?
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -488,18 +491,19 @@ export function ErrorText({ message }: {message: string | null;}) {
 export function Avatar({ size = 40 }: {size?: number;}) {
   const router = useRouter();
   const { user } = useAuth();
-  const initial = (user?.nickname ?? '?').trim().slice(0, 1).toUpperCase() || '?';
+  const { avatarPreset } = useCustomization();
   return (
     <Pressable
       onPress={() => router.push('/profile')}
       hitSlop={8}
+      accessibilityLabel={t("个人信息")}
       style={({ pressed }) => [
       styles.avatar,
       { width: size, height: size, borderRadius: size / 2 },
       pressed && { opacity: 0.8 }]
       }
     >
-      <Text style={[styles.avatarText, { fontSize: Math.round(size * 0.42) }]}>{initial}</Text>
+      <AvatarFace size={size} preset={avatarPreset} name={user?.nickname ?? ''} />
     </Pressable>);
 
 }
