@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { t } from "../lib/i18n";import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { POINT_TAG_COLORS } from '../lib/doc';
 import {
@@ -7,9 +7,9 @@ import {
   type Span,
   cardColumns,
   parseDocBlocks,
-  tableColWeights,
-} from '../lib/outlineDoc';
-import { spacing } from '../theme';
+  tableColWeights } from
+'../lib/outlineDoc';
+import { colors, spacing } from '../theme';
 
 const hex = (h: string) => `#${h}`;
 
@@ -22,25 +22,25 @@ export function RichSpans({
   maskBold = false,
   keyPrefix,
   revealedMap,
-  onToggleKey,
-}: {
-  spans: Span[];
-  size?: number;
-  lineHeight?: number;
-  baseColor?: string;
-  baseBold?: boolean;
-  maskBold?: boolean;
-  keyPrefix?: string;
-  revealedMap?: Record<string, boolean>;
-  onToggleKey?: (k: string) => void;
-}) {
+  onToggleKey
+
+
+
+
+
+
+
+
+
+
+}: {spans: Span[];size?: number;lineHeight?: number;baseColor?: string;baseBold?: boolean;maskBold?: boolean;keyPrefix?: string;revealedMap?: Record<string, boolean>;onToggleKey?: (k: string) => void;}) {
   return (
     <Text
       style={{
         fontSize: size,
         lineHeight: lineHeight ?? Math.round(size * 1.55),
         color: hex(baseColor),
-        fontWeight: baseBold ? '700' : '400',
+        fontWeight: baseBold ? '700' : '400'
       }}
     >
       {spans.map((s, i) => {
@@ -52,47 +52,47 @@ export function RichSpans({
             onPress={hidden && onToggleKey ? () => onToggleKey(k) : undefined}
             style={{
               color: hidden ? 'transparent' : hex(s.color ?? baseColor),
-              backgroundColor: hidden ? '#64748B' : undefined,
-              fontWeight: s.bold || baseBold ? '700' : '400',
+              backgroundColor: hidden ? colors.primary : undefined,
+              fontWeight: s.bold || baseBold ? '700' : '400'
             }}
           >
             {s.text}
-          </Text>
-        );
+          </Text>);
+
       })}
-    </Text>
-  );
+    </Text>);
+
 }
 
 /** 渲染图解提纲 / 普通 Markdown；可选开启「对比表遮盖自测」或「速记单加粗词隐藏默背」 */
 export default function MarkdownBlocks({
   markdown,
   maskColumns = false,
-  maskBold = false,
-}: {
-  markdown: string;
-  maskColumns?: boolean;
-  maskBold?: boolean;
-}) {
+  maskBold = false
+
+
+
+
+}: {markdown: string;maskColumns?: boolean;maskBold?: boolean;}) {
   const blocks = useMemo(() => parseDocBlocks(markdown), [markdown]);
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setRevealed((prev) => ({ ...prev, [k]: !prev[k] }));
 
   return (
     <View>
-      {blocks.map((b, idx) => (
-        <BlockView
-          key={idx}
-          block={b}
-          blockKey={`b${idx}`}
-          maskColumns={maskColumns}
-          maskBold={maskBold}
-          revealed={revealed}
-          onToggle={toggle}
-        />
-      ))}
-    </View>
-  );
+      {blocks.map((b, idx) =>
+      <BlockView
+        key={idx}
+        block={b}
+        blockKey={`b${idx}`}
+        maskColumns={maskColumns}
+        maskBold={maskBold}
+        revealed={revealed}
+        onToggle={toggle}
+      />
+      )}
+    </View>);
+
 }
 
 function BlockView({
@@ -101,15 +101,15 @@ function BlockView({
   maskColumns,
   maskBold,
   revealed,
-  onToggle,
-}: {
-  block: DocBlock;
-  blockKey: string;
-  maskColumns: boolean;
-  maskBold: boolean;
-  revealed: Record<string, boolean>;
-  onToggle: (k: string) => void;
-}) {
+  onToggle
+
+
+
+
+
+
+
+}: {block: DocBlock;blockKey: string;maskColumns: boolean;maskBold: boolean;revealed: Record<string, boolean>;onToggle: (k: string) => void;}) {
   const richProps = { maskBold, revealedMap: revealed, onToggleKey: onToggle };
   switch (b.kind) {
     case 'h1':
@@ -119,8 +119,8 @@ function BlockView({
           <View style={{ flex: 1, marginLeft: spacing.sm }}>
             <RichSpans spans={b.spans} size={21} baseBold baseColor={DOC_COLORS.ink} />
           </View>
-        </View>
-      );
+        </View>);
+
 
     case 'h2':
       return (
@@ -129,15 +129,15 @@ function BlockView({
           <View style={{ flex: 1, marginLeft: spacing.sm }}>
             <Text style={styles.h2}>{b.text}</Text>
           </View>
-        </View>
-      );
+        </View>);
+
 
     case 'quote':
       return (
         <View style={{ marginBottom: spacing.xs }}>
           <RichSpans spans={b.spans} size={11.5} baseColor={DOC_COLORS.gray} />
-        </View>
-      );
+        </View>);
+
 
     case 'lead':
       return (
@@ -146,8 +146,8 @@ function BlockView({
           <View style={{ flex: 1, paddingVertical: 8, paddingHorizontal: 10 }}>
             <RichSpans spans={b.spans} size={13} keyPrefix={blockKey} {...richProps} />
           </View>
-        </View>
-      );
+        </View>);
+
 
     case 'h3':
       return (
@@ -156,36 +156,36 @@ function BlockView({
           <View style={{ flex: 1, marginLeft: spacing.sm }}>
             <RichSpans spans={b.spans} size={15} baseBold />
           </View>
-        </View>
-      );
+        </View>);
+
 
     case 'p':
       return (
         <View style={{ marginBottom: 5 }}>
           <RichSpans spans={b.spans} size={14} lineHeight={22} keyPrefix={blockKey} {...richProps} />
-        </View>
-      );
+        </View>);
 
-    case 'bullet': {
-      const spans = b.tag
-        ? [{ text: `【${b.tag}】 `, color: POINT_TAG_COLORS[b.tag]?.replace('#', '') ?? DOC_COLORS.blue, bold: true }, ...b.spans]
-        : b.spans;
-      return (
-        <View style={styles.bulletRow}>
+
+    case 'bullet':{
+        const spans = b.tag ?
+        [{ text: `【${b.tag}】 `, color: POINT_TAG_COLORS[b.tag]?.replace('#', '') ?? DOC_COLORS.blue, bold: true }, ...b.spans] :
+        b.spans;
+        return (
+          <View style={styles.bulletRow}>
           <View style={styles.dot} />
           <View style={{ flex: 1 }}>
             <RichSpans spans={spans} size={13.5} lineHeight={21} keyPrefix={blockKey} {...richProps} />
           </View>
-        </View>
-      );
-    }
+        </View>);
 
-    case 'table': {
-      const weights = tableColWeights(b.rows);
-      const cols = weights.length;
-      return (
-        <View style={styles.tableBox}>
-          {b.rows.map((row, r) => (
+      }
+
+    case 'table':{
+        const weights = tableColWeights(b.rows);
+        const cols = weights.length;
+        return (
+          <View style={styles.tableBox}>
+          {b.rows.map((row, r) =>
             <View key={r} style={[styles.tr, r > 0 && { borderTopWidth: 1, borderTopColor: hex(DOC_COLORS.rule) }, r === 0 && { backgroundColor: hex(DOC_COLORS.headerBg) }]}>
               {Array.from({ length: cols }, (_, c) => {
                 const cell = row[c] ?? { text: '', spans: [{ text: '' }] };
@@ -195,64 +195,64 @@ function BlockView({
                   <View
                     key={c}
                     style={[
-                      styles.td,
-                      { flex: weights[c]! },
-                      c > 0 && { borderLeftWidth: 1, borderLeftColor: hex(DOC_COLORS.rule) },
-                    ]}
+                    styles.td,
+                    { flex: weights[c]! },
+                    c > 0 && { borderLeftWidth: 1, borderLeftColor: hex(DOC_COLORS.rule) }]
+                    }
                   >
-                    {isMasked ? (
-                      <Pressable onPress={() => onToggle(cellKey)} style={styles.maskCell}>
-                        <Text style={styles.maskCellText}>点击揭晓</Text>
-                      </Pressable>
-                    ) : (
-                      <RichSpans spans={cell.spans} size={12.5} lineHeight={19} baseBold={r === 0} />
-                    )}
-                  </View>
-                );
+                    {isMasked ?
+                    <Pressable onPress={() => onToggle(cellKey)} style={styles.maskCell}>
+                        <Text style={styles.maskCellText}>{t("点击揭晓")}</Text>
+                      </Pressable> :
+
+                    <RichSpans spans={cell.spans} size={12.5} lineHeight={19} baseBold={r === 0} />
+                    }
+                  </View>);
+
               })}
             </View>
-          ))}
-        </View>
-      );
-    }
+            )}
+        </View>);
+
+      }
 
     case 'red':
       return (
         <View style={styles.redBox}>
-          {b.items.map((it, i) => (
-            <View key={i} style={{ marginBottom: i < b.items.length - 1 ? 5 : 0 }}>
+          {b.items.map((it, i) =>
+          <View key={i} style={{ marginBottom: i < b.items.length - 1 ? 5 : 0 }}>
               <RichSpans spans={it.spans} size={13.5} lineHeight={21} keyPrefix={`${blockKey}-r${i}`} {...richProps} />
             </View>
-          ))}
-        </View>
-      );
+          )}
+        </View>);
 
-    case 'cards': {
-      const cols = cardColumns(b.items.length);
-      const rows: typeof b.items[] = [];
-      for (let i = 0; i < b.items.length; i += cols) rows.push(b.items.slice(i, i + cols));
-      return (
-        <View style={{ marginBottom: spacing.sm }}>
-          {rows.map((row, r) => (
+
+    case 'cards':{
+        const cols = cardColumns(b.items.length);
+        const rows: typeof b.items[] = [];
+        for (let i = 0; i < b.items.length; i += cols) rows.push(b.items.slice(i, i + cols));
+        return (
+          <View style={{ marginBottom: spacing.sm }}>
+          {rows.map((row, r) =>
             <View key={r} style={[styles.cardRow, r > 0 && { marginTop: spacing.sm }]}>
-              {row.map((card, c) => (
-                <View key={c} style={[styles.card, c > 0 && { marginLeft: spacing.sm }]}>
-                  {card.title ? (
-                    <View style={{ marginBottom: 4 }}>
+              {row.map((card, c) =>
+              <View key={c} style={[styles.card, c > 0 && { marginLeft: spacing.sm }]}>
+                  {card.title ?
+                <View style={{ marginBottom: 4 }}>
                       <Text style={styles.cardTitle}>{card.title}</Text>
-                    </View>
-                  ) : null}
+                    </View> :
+                null}
                   <RichSpans spans={card.spans} size={12.5} lineHeight={19} />
                 </View>
-              ))}
-              {Array.from({ length: Math.max(0, cols - row.length) }, (_, k) => (
-                <View key={`empty-${k}`} style={[styles.card, { marginLeft: spacing.sm, opacity: 0 }]} />
-              ))}
+              )}
+              {Array.from({ length: Math.max(0, cols - row.length) }, (_, k) =>
+              <View key={`empty-${k}`} style={[styles.card, { marginLeft: spacing.sm, opacity: 0 }]} />
+              )}
             </View>
-          ))}
-        </View>
-      );
-    }
+            )}
+        </View>);
+
+      }
   }
 }
 
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     paddingBottom: 6,
     borderBottomWidth: 1,
-    borderBottomColor: `#${DOC_COLORS.rule}`,
+    borderBottomColor: `#${DOC_COLORS.rule}`
   },
   h2: { fontSize: 17, fontWeight: '700', color: hex(DOC_COLORS.ink) },
   leadBox: {
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     backgroundColor: hex(DOC_COLORS.fillGray),
     borderRadius: 6,
     overflow: 'hidden',
-    marginBottom: spacing.sm,
+    marginBottom: spacing.sm
   },
   h3Row: { flexDirection: 'row', alignItems: 'center', marginTop: 10, marginBottom: 6 },
   bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 4 },
@@ -285,26 +285,26 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: 'hidden',
     marginTop: 4,
-    marginBottom: spacing.md,
+    marginBottom: spacing.md
   },
   tr: { flexDirection: 'row' },
   td: { paddingVertical: 7, paddingHorizontal: 8, justifyContent: 'center' },
   maskCell: {
-    backgroundColor: '#E2E8F0',
-    borderRadius: 4,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 8,
     minHeight: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 3,
+    paddingVertical: 3
   },
-  maskCellText: { fontSize: 11, color: '#475569', fontWeight: '600' },
+  maskCellText: { fontSize: 11, color: colors.primaryDeep, fontWeight: '700' },
   redBox: {
     backgroundColor: hex(DOC_COLORS.fillRed),
     borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 12,
     marginTop: 2,
-    marginBottom: spacing.md,
+    marginBottom: spacing.md
   },
   cardRow: { flexDirection: 'row', alignItems: 'stretch' },
   card: {
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: `#${DOC_COLORS.rule}`,
     paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingHorizontal: 10
   },
-  cardTitle: { fontSize: 13, fontWeight: '700', color: hex(DOC_COLORS.blue) },
+  cardTitle: { fontSize: 13, fontWeight: '700', color: hex(DOC_COLORS.blue) }
 });

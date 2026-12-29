@@ -6,7 +6,9 @@ import { ApiError, wrap } from '../middleware/error';
 import { generateCards } from '../services/ai/provider';
 import type { CardType } from '../services/ai/types';
 import { EXPORT_FORMAT_META, renderExport } from '../services/export';
-import { DERIVE_KIND, DERIVE_TYPES, buildDeriveTitle, generateDerived } from '../services/derive';
+import { DERIVE_KIND, DERIVE_TYPES, buildDeriveTitle, generateDerived, translateDocument } from '../services/derive';
+import { localizeTitles } from '../services/titleL10n';
+import { parseLocale } from '../services/ai/locale';
 import { ensureKpsForDocument } from '../services/learner/kc';
 
 export const documentsRouter = Router();
@@ -20,12 +22,33 @@ const createSchema = z.object({
   kind: z.enum(DOC_KINDS).default('outline'),
   subject: z.string().trim().max(40, '科目名最多 40 字').optional(),
   deckId: z.string().min(1).optional(),
+  language: z.enum(['zh', 'en']).optional(),
+  locale: z.enum(['zh', 'en']).optional(),
 });
 
 const deriveSchema = z.object({
   type: z.enum(DERIVE_TYPES),
   force: z.boolean().default(false),
+  locale: z.enum(['zh', 'en']).optional(),
 });
+
+const translateSchema = z.object({
+  target: z.enum(['zh', 'en']),
+});
+
+const EN_DERIVE_LABEL: Record<(typeof DERIVE_TYPES)[number], string> = {
+  mindmap: 'Mind Map',
+  compare: 'Comparison Table',
+  cheatsheet: 'Cheat Sheet',
+  podcast: 'Podcast',
+  video: 'Video Overview',
+};
+
+function deriveTitleFor(sourceTitle: string, type: (typeof DERIVE_TYPES)[number], locale: 'zh' | 'en'): string {
+  if (locale !== 'en') return buildDeriveTitle(sourceTitle, type);
+  const base = sourceTitle.replace(/\s*·\s*[^·]+$/, '').trim().slice(0, 50) || 'Study Material';
+  return `${base} · ${EN_DERIVE_LABEL[type]}`;
+}
 
 const patchSchema = z
   .object({
@@ -40,6 +63,7 @@ const practiceSchema = z.object({
   count: z.coerce.number().int().min(3, '至少 3 道题').max(20, '一次最多 20 道题').default(10),
   types: z.array(z.enum(['mc', 'blank'])).min(1).default(['mc', 'blank']),
   kpId: z.string().min(1).optional(),
+  locale: z.enum(['zh', 'en']).optional(),
 });
 
 // GET /api/documents —— 我的文档列表，只带预览不正文
@@ -55,16 +79,23 @@ documentsRouter.get(
         title: true,
         kind: true,
         subject: true,
+        language: true,
+        titleEn: true,
+        titleZh: true,
         content: true,
         createdAt: true,
         updatedAt: true,
         deck: { select: { id: true, title: true } },
       },
     });
+    const locale = parseLocale(req.query.locale);
+    const titleMap = await localizeTitles(documents, locale);
 
     res.json({
-      documents: documents.map(({ content, ...rest }) => ({
+      documents: documents.map(({ content, titleEn: _en, titleZh: _zh, ...rest }) => ({
         ...rest,
+        originalTitle: rest.title,
+        title: titleMap.get(rest.id) ?? rest.title,
         preview: content
           .replace(/^#\s+.*$/m, '') // 标题已经在列表里显示了，预览里去掉免得重复
           .replace(/[#>*`-]/g, ' ')
@@ -88,6 +119,7 @@ documentsRouter.get(
         title: true,
         kind: true,
         subject: true,
+        language: true,
         content: true,
         createdAt: true,
         updatedAt: true,
@@ -149,8 +181,9 @@ documentsRouter.post(
         kind: body.kind,
         subject: body.subject?.trim() || null,
         deckId: body.deckId ?? null,
+        language: body.language ?? parseLocale(body.locale),
       },
-      select: { id: true, title: true, kind: true, subject: true, createdAt: true, updatedAt: true },
+      select: { id: true, title: true, kind: true, subject: true, language: true, createdAt: true, updatedAt: true },
     });
 
     res.status(201).json({ document });
@@ -162,8 +195,20 @@ documentsRouter.patch(
   '/:id',
   wrap(async (req, res) => {
     const body = patchSchema.parse(req.body);
-    const data: { title?: string; subject?: string | null } = {};
-    if (body.title !== undefined) data.title = body.title;
+    const data: {
+      title?: string;
+      subject?: string | null;
+      altTitle?: string | null;
+      titleEn?: string | null;
+      titleZh?: string | null;
+    } = {};
+    if (body.title !== undefined) {
+      data.title = body.title;
+      // 用户手动改标题后，旧的翻译标题缓存作废，避免标题对不上
+      data.altTitle = null;
+      data.titleEn = null;
+      data.titleZh = null;
+    }
     if (body.subject !== undefined) data.subject = body.subject?.trim() || null;
 
     const result = await prisma.document.updateMany({
@@ -185,7 +230,7 @@ documentsRouter.post(
 
     const document = await prisma.document.findFirst({
       where: { id: req.params.id, userId },
-      select: { id: true, title: true, content: true, deckId: true },
+      select: { id: true, title: true, content: true, deckId: true, language: true, subject: true },
     });
     if (!document) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', '文档不存在');
 
@@ -216,18 +261,20 @@ documentsRouter.post(
       sourceText: plain,
       count: input.count,
       types: input.types as CardType[],
+      locale: input.locale,
     });
     if (generated.cards.length === 0) {
       throw new ApiError(422, 'GENERATION_FAILED', '没生成出题目，换一篇或稍后重试');
     }
 
+    const deckLocale = parseLocale(input.locale ?? document.language);
     const deck = await prisma.$transaction(async (tx) => {
       const target = owned
         ? await tx.deck.update({
             where: { id: owned.id },
-            data: { title: document.title, sourceText: plain },
+            data: { title: document.title, sourceText: plain, language: deckLocale },
           })
-        : await tx.deck.create({ data: { userId, title: document.title, sourceText: plain } });
+        : await tx.deck.create({ data: { userId, title: document.title, sourceText: plain, language: deckLocale } });
 
       await tx.card.createMany({
         data: generated.cards.map((card) => ({
@@ -267,15 +314,22 @@ documentsRouter.post(
 
     const source = await prisma.document.findFirst({
       where: { id: req.params.id, userId },
-      select: { id: true, title: true, content: true, subject: true },
+      select: { id: true, title: true, content: true, subject: true, language: true, titleEn: true, titleZh: true },
     });
     if (!source) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', '源文档不存在或无权访问');
     if (source.content.trim().length < 20) {
       throw new ApiError(422, 'TEXT_TOO_SHORT', '这篇材料内容太短，先补充点正文再生成学习包');
     }
 
+    const locale = input.locale ?? 'zh';
     const kind = DERIVE_KIND[input.type];
-    const title = buildDeriveTitle(source.title, input.type);
+    // 英文模式下若源标题仍是中文，先用本地化标题做衍生标题前缀，避免文件名里夹中文
+    let baseTitle = source.title;
+    if (locale === 'en' && /[\u4e00-\u9fff]/.test(baseTitle)) {
+      const localized = await localizeTitles([source], 'en');
+      baseTitle = localized.get(source.id) ?? source.title;
+    }
+    const title = deriveTitleFor(baseTitle, input.type, locale);
 
     // 默认按「源标题前缀 + 类型后缀」精确复用已有产物，避免重复消耗 AI；传 force=true 原地更新内容
     const existing = await prisma.document.findFirst({
@@ -288,12 +342,12 @@ documentsRouter.post(
       return;
     }
 
-    const generated = await generateDerived(input.type, source.title, source.content);
+    const generated = await generateDerived(input.type, baseTitle, source.content, locale);
     const document = existing
       ? await prisma.document.update({
           where: { id: existing.id },
-          data: { content: generated.markdown, subject: source.subject ?? null },
-          select: { id: true, title: true, kind: true, subject: true },
+          data: { content: generated.markdown, subject: source.subject ?? null, language: locale },
+          select: { id: true, title: true, kind: true, subject: true, language: true },
         })
       : await prisma.document.create({
           data: {
@@ -302,9 +356,10 @@ documentsRouter.post(
             content: generated.markdown,
             kind,
             subject: source.subject ?? null,
+            language: locale,
             deckId: null, // 衍生阅读材料不绑定源卡组，避免重复计入卡组统计
           },
-          select: { id: true, title: true, kind: true, subject: true },
+          select: { id: true, title: true, kind: true, subject: true, language: true },
         });
 
     const status = existing ? 200 : 201;
@@ -315,6 +370,69 @@ documentsRouter.post(
       reused: Boolean(existing),
       meta: { provider: generated.provider },
     });
+  }),
+);
+
+// POST /api/documents/:id/translate —— 原地语言转换：把文档翻成目标语言并缓存另一语言版本，可随时转回来（不新建重复文档）
+documentsRouter.post(
+  '/:id/translate',
+  wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const input = translateSchema.parse(req.body);
+    const source = await prisma.document.findFirst({
+      where: { id: req.params.id, userId },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        kind: true,
+        subject: true,
+        language: true,
+        deckId: true,
+        altLanguage: true,
+        altTitle: true,
+        altContent: true,
+      },
+    });
+    if (!source) throw new ApiError(404, 'DOCUMENT_NOT_FOUND', '文档不存在');
+    if (source.language === input.target) {
+      const same = await prisma.document.findUnique({
+        where: { id: source.id },
+        select: { id: true, title: true, kind: true, subject: true, language: true },
+      });
+      res.json({ document: same, swapped: false });
+      return;
+    }
+
+    let translated: { title: string; markdown: string } | null = null;
+    if (source.altLanguage === input.target && source.altTitle && source.altContent !== null) {
+      translated = { title: source.altTitle, markdown: source.altContent };
+    } else {
+      translated = await translateDocument(source.title, source.content, input.target);
+    }
+    if (!translated) {
+      throw new ApiError(503, 'TRANSLATE_FAILED', '翻译服务暂时不可用，请稍后再试');
+    }
+
+    // 当前内容变成新的“另一种语言”缓存，目标语言成为当前语言；原文不丢，可一键转回
+    const updated = await prisma.document.update({
+      where: { id: source.id },
+      data: {
+        title: translated.title.slice(0, 120),
+        content: translated.markdown,
+        language: input.target,
+        altLanguage: source.language,
+        altTitle: source.title,
+        altContent: source.content,
+      },
+      select: { id: true, title: true, kind: true, subject: true, language: true },
+    });
+    if (source.deckId) {
+      await prisma.deck
+        .updateMany({ where: { id: source.deckId, userId }, data: { title: updated.title } })
+        .catch(() => undefined);
+    }
+    res.json({ document: updated, swapped: true });
   }),
 );
 

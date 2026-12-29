@@ -1,14 +1,14 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { t } from "../../lib/i18n";import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Empty, ErrorText, Loading, Screen } from '../../components/ui';
+import { Button, Empty, ErrorText, Loading, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
 import { splitSpoilerBody } from '../../lib/shareCard';
 import type { QuestionDetail } from '../../lib/types';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
 export default function QuestionDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id } = useLocalSearchParams<{id: string;}>();
   const [data, setData] = useState<QuestionDetail | null>(null);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export default function QuestionDetailScreen() {
       setData(res);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载失败');
+      setError(e instanceof Error ? e.message : t("加载失败"));
     } finally {
       setLoading(false);
     }
@@ -32,7 +32,7 @@ export default function QuestionDetailScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load]),
+    }, [load])
   );
 
   const reply = async () => {
@@ -44,7 +44,7 @@ export default function QuestionDetailScreen() {
       setDraft('');
       await load();
     } catch (e) {
-      setReplyError(e instanceof Error ? e.message : '回答失败');
+      setReplyError(e instanceof Error ? e.message : t("回答失败"));
     } finally {
       setBusy(false);
     }
@@ -56,7 +56,7 @@ export default function QuestionDetailScreen() {
       await api.post(`/community/questions/${id}/accept`, { answerId });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '采纳失败');
+      setError(e instanceof Error ? e.message : t("采纳失败"));
     }
   };
 
@@ -64,91 +64,89 @@ export default function QuestionDetailScreen() {
     return (
       <Screen>
         <Loading />
-      </Screen>
-    );
+      </Screen>);
+
   }
 
   if (!data) {
     return (
       <Screen>
-        <ErrorText message={error ?? '问题不存在'} />
-        <Empty title="找不到这个问题" hint="可能已被作者删除" />
-      </Screen>
-    );
+        <ErrorText message={error ?? t("问题不存在")} />
+        <Empty title={t("找不到这个问题")} hint={t("可能已被作者删除")} />
+      </Screen>);
+
   }
 
   return (
     <Screen>
       <View style={styles.questionCard}>
         <View style={styles.tagRow}>
-          <Text style={data.resolved ? styles.solvedTag : styles.openTag}>{data.resolved ? '已解决' : '待解决'}</Text>
+          <Text style={data.resolved ? styles.solvedTag : styles.openTag}>{data.resolved ? t("已解决") : t("待解决")}</Text>
           <Text style={styles.meta}>
-            {data.mine ? '我' : data.author.nickname} · {new Date(data.createdAt).toLocaleDateString()}
+            {data.mine ? t("我") : data.author.nickname} · {new Date(data.createdAt).toLocaleDateString()}
           </Text>
         </View>
         <Text style={styles.title}>{data.title}</Text>
         <Text style={styles.body}>{splitSpoilerBody(data.body).main}</Text>
-        {splitSpoilerBody(data.body).spoiler ? (
-          <View style={styles.spoilerBox}>
+        {splitSpoilerBody(data.body).spoiler ?
+        <View style={styles.spoilerBox}>
             <Pressable
-              onPress={() => setShowSpoiler((v) => !v)}
-              style={({ pressed }) => [styles.spoilerBtn, pressed && { opacity: 0.75 }]}
-            >
+            onPress={() => setShowSpoiler((v) => !v)}
+            style={({ pressed }) => [styles.spoilerBtn, pressed && { backgroundColor: colors.surfaceAlt }]}
+          >
               <Text style={styles.spoilerBtnText}>
-                {showSpoiler ? '收起参考答案' : '参考答案（点击展开 · 剧透提醒）'}
+                {showSpoiler ? t("收起参考答案") : t("参考答案（点击展开 · 剧透提醒）")}
               </Text>
             </Pressable>
-            {showSpoiler ? (
-              <Text style={styles.spoilerBody}>{splitSpoilerBody(data.body).spoiler}</Text>
-            ) : null}
-          </View>
-        ) : null}
+            {showSpoiler ?
+          <Text style={styles.spoilerBody}>{splitSpoilerBody(data.body).spoiler}</Text> :
+          null}
+          </View> :
+        null}
       </View>
 
       <ErrorText message={error} />
 
       <Text style={styles.sectionTitle}>
-        {data.answers.length > 0 ? `${data.answers.length} 条回答` : '还没有人回答'}
+        {data.answers.length > 0 ? t("{0} 条回答", { 0: data.answers.length }) : t("还没有人回答")}
       </Text>
 
-      {data.answers.map((answer) => (
-        <View key={answer.id} style={[styles.answerCard, answer.accepted && styles.answerAccepted]}>
+      {data.answers.map((answer) =>
+      <View key={answer.id} style={[styles.answerCard, answer.accepted && styles.answerAccepted]}>
           <View style={styles.answerTop}>
             <Text style={styles.author}>
-              {answer.mine ? '我' : answer.author.nickname}
-              {answer.accepted ? ' · 被采纳' : ''}
+              {answer.mine ? t("我") : answer.author.nickname}
+              {answer.accepted ? t(" · 被采纳") : ''}
             </Text>
-            {data.mine && !answer.accepted ? (
-              <Pressable onPress={() => accept(answer.id)} hitSlop={6} style={styles.acceptButton}>
-                <Text style={styles.acceptText}>采纳</Text>
-              </Pressable>
-            ) : null}
+            {data.mine && !answer.accepted ?
+          <Button label={t("采纳")} size="xs" variant="soft" onPress={() => accept(answer.id)} /> :
+          null}
           </View>
           <Text style={styles.answerBody}>{answer.body}</Text>
         </View>
-      ))}
+      )}
 
       <View style={styles.replyBox}>
-        <Text style={styles.replyLabel}>写回答</Text>
+        <Text style={styles.replyLabel}>{t("写回答")}</Text>
         <ErrorText message={replyError} />
         <TextInput
           value={draft}
           onChangeText={setDraft}
-          placeholder="说说你的思路或踩过的坑…"
+          placeholder={t("说说你的思路或踩过的坑…")}
           placeholderTextColor={colors.textMuted}
           multiline
           style={styles.replyInput}
         />
-        <Pressable
+        <Button
+          label={busy ? t("发送中…") : t("发送回答")}
           onPress={reply}
-          disabled={busy || !draft.trim()}
-          style={[styles.replyButton, (busy || !draft.trim()) && { opacity: 0.5 }]}
-        >
-          <Text style={styles.replyButtonText}>{busy ? '发送中…' : '发送回答'}</Text>
-        </Pressable>
+          loading={busy}
+          disabled={!draft.trim()}
+          style={{ marginTop: spacing.md }}
+        />
       </View>
-    </Screen>
-  );
+    </Screen>);
+
 }
 
 const styles = StyleSheet.create({
@@ -158,7 +156,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
-    marginBottom: spacing.md,
+    marginBottom: spacing.md
   },
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   solvedTag: { fontSize: 11, color: colors.success, fontWeight: '700' },
@@ -172,23 +170,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bg,
-    overflow: 'hidden',
+    overflow: 'hidden'
   },
   spoilerBtn: { padding: spacing.md, alignItems: 'center' },
-  spoilerBtnText: { fontSize: fontSize.caption, fontWeight: '700', color: colors.primary },
+  spoilerBtnText: { fontSize: fontSize.caption, fontWeight: '700', color: colors.primaryDeep },
   spoilerBody: {
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
     fontSize: fontSize.body,
     color: colors.text,
-    lineHeight: 22,
+    lineHeight: 22
   },
   sectionTitle: {
     marginTop: spacing.lg,
     marginBottom: spacing.md,
     fontSize: fontSize.body,
     fontWeight: '700',
-    color: colors.text,
+    color: colors.text
   },
   answerCard: {
     backgroundColor: colors.surface,
@@ -196,7 +194,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
-    marginBottom: spacing.md,
+    marginBottom: spacing.md
   },
   answerAccepted: { borderColor: colors.success, backgroundColor: colors.successSoft },
   answerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -204,10 +202,10 @@ const styles = StyleSheet.create({
   acceptButton: {
     paddingVertical: 4,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
+    borderRadius: radius.sm,
+    backgroundColor: colors.primarySoft
   },
-  acceptText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  acceptText: { fontSize: 11, fontWeight: '700', color: colors.primaryDeep },
   answerBody: { marginTop: spacing.sm, fontSize: fontSize.body, color: colors.text, lineHeight: 22 },
   replyBox: { marginTop: spacing.lg },
   replyLabel: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.xs },
@@ -220,7 +218,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     fontSize: fontSize.body,
     color: colors.text,
-    textAlignVertical: 'top',
+    textAlignVertical: 'top'
   },
   replyButton: {
     marginTop: spacing.md,
@@ -228,7 +226,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'center'
   },
-  replyButtonText: { color: '#fff', fontSize: fontSize.body, fontWeight: '600' },
+  replyButtonText: { color: '#fff', fontSize: fontSize.body, fontWeight: '600' }
 });

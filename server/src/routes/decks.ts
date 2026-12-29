@@ -7,6 +7,9 @@ import { generateCards } from '../services/ai/provider';
 import type { CardType, DraftCard } from '../services/ai/types';
 import { parseStringArray } from '../services/learner/kc';
 import { draftCardSchema, sanitizeCard } from '../services/ai/types';
+import { parseLocale } from '../services/ai/locale';
+import { translateDeckInPlace } from '../services/deckL10n';
+import { localizeDeckTitles } from '../services/titleL10n';
 
 export const decksRouter = Router();
 decksRouter.use(requireAuth);
@@ -22,6 +25,7 @@ const createSchema = z
     cards: directCardsSchema.optional(),
     count: z.coerce.number().int().min(3, '至少生成 3 道题').max(20, '一次最多 20 道题').default(10),
     types: z.array(cardTypeSchema).min(1, '至少选一种题型').default(['mc', 'blank']),
+    locale: z.enum(['zh', 'en']).optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.cards && value.sourceText.length < 50) {
@@ -32,6 +36,7 @@ const createSchema = z
 const generateSchema = z.object({
   count: z.coerce.number().int().min(1).max(20).default(5),
   types: z.array(cardTypeSchema).min(1).default(['mc', 'blank']),
+  locale: z.enum(['zh', 'en']).optional(),
 });
 
 // GET /api/decks —— 卡组列表，带卡片数与到期数
@@ -39,11 +44,13 @@ decksRouter.get(
   '/',
   wrap(async (req, res) => {
     const userId = currentUserId(req);
+    const locale = parseLocale(req.query.locale);
     const decks = await prisma.deck.findMany({
       where: { userId },
       orderBy: { updatedAt: 'desc' },
       include: { _count: { select: { cards: true } } },
     });
+    const titleMap = await localizeDeckTitles(decks, locale);
 
     const dueCounts = await prisma.card.groupBy({
       by: ['deckId'],
@@ -55,7 +62,8 @@ decksRouter.get(
     res.json({
       decks: decks.map((deck) => ({
         id: deck.id,
-        title: deck.title,
+        title: titleMap.get(deck.id) ?? deck.title,
+        language: deck.language,
         cardCount: deck._count.cards,
         dueCount: dueMap.get(deck.id) ?? 0,
         createdAt: deck.createdAt,
@@ -84,7 +92,7 @@ decksRouter.post(
       const cards = cleanDirectCards(input.cards);
       const sourceText = input.sourceText || cards.map((c) => `${c.prompt} ${c.answer}`).join('\n');
       const created = await prisma.deck.create({
-        data: { userId, title: input.title, sourceText },
+        data: { userId, title: input.title, sourceText, language: parseLocale(input.locale) },
       });
       await prisma.card.createMany({ data: cards.map((card) => toCardRow(card, created.id)) });
       const deck = await prisma.deck.findUniqueOrThrow({
@@ -102,6 +110,7 @@ decksRouter.post(
       sourceText: input.sourceText,
       count: input.count,
       types: input.types as CardType[],
+      locale: input.locale,
     });
 
     if (generated.cards.length === 0) {
@@ -110,7 +119,7 @@ decksRouter.post(
 
     const deck = await prisma.$transaction(async (tx) => {
       const created = await tx.deck.create({
-        data: { userId, title: input.title, sourceText: input.sourceText },
+        data: { userId, title: input.title, sourceText: input.sourceText, language: parseLocale(input.locale) },
       });
       await tx.card.createMany({
         data: generated.cards.map((card) => toCardRow(card, created.id)),
@@ -144,6 +153,34 @@ decksRouter.get(
       : deck.cards;
 
     res.json({ deck: deckToJson(deck, filtered.map(cardToJson)) });
+  }),
+);
+
+// PATCH /api/decks/:id —— 重命名卡组
+decksRouter.patch(
+  '/:id',
+  wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const input = z.object({ title: z.string().trim().min(1, '名称不能为空').max(120, '名称太长') }).parse(req.body);
+    const updated = await prisma.deck.updateMany({ where: { id: req.params.id, userId }, data: { title: input.title } });
+    if (updated.count === 0) throw new ApiError(404, 'DECK_NOT_FOUND', '卡组不存在或无权访问');
+    const deck = await prisma.deck.findFirstOrThrow({
+      where: { id: req.params.id, userId },
+      include: { cards: { orderBy: { createdAt: 'asc' } } },
+    });
+    res.json({ deck: deckToJson(deck, deck.cards.map(cardToJson)) });
+  }),
+);
+
+// POST /api/decks/:id/translate —— 卡组原地语言转换（标题+全部题目），可随时转回缓存版本
+decksRouter.post(
+  '/:id/translate',
+  wrap(async (req, res) => {
+    const userId = currentUserId(req);
+    const input = z.object({ target: z.enum(['zh', 'en']) }).parse(req.body);
+    const result = await translateDeckInPlace(req.params.id, userId, input.target);
+    if (!result) throw new ApiError(404, 'DECK_NOT_FOUND', '卡组不存在或无权访问');
+    res.json({ deck: deckToJson(result.deck, result.deck.cards.map(cardToJson)), changed: result.changed });
   }),
 );
 
@@ -193,6 +230,7 @@ decksRouter.post(
       sourceText: deck.sourceText,
       count: input.count,
       types: input.types as CardType[],
+      locale: input.locale,
     });
     if (generated.cards.length === 0) {
       throw new ApiError(422, 'GENERATION_FAILED', '没有生成出题目，请稍后重试');
@@ -254,12 +292,13 @@ export function cardToJson(card: {
 }
 
 export function deckToJson(
-  deck: { id: string; title: string; createdAt: Date; updatedAt: Date },
+  deck: { id: string; title: string; createdAt: Date; updatedAt: Date; language?: string },
   cards: ReturnType<typeof cardToJson>[],
 ) {
   return {
     id: deck.id,
     title: deck.title,
+    language: deck.language ?? 'zh',
     createdAt: deck.createdAt,
     updatedAt: deck.updatedAt,
     cardCount: cards.length,

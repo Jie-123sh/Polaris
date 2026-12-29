@@ -1,7 +1,10 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { t } from "../lib/i18n";import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CardBox, Screen } from '../components/ui';
+import Avatar from '../components/Avatar';
+import PersonalizeSheet from '../components/PersonalizeSheet';
+import { useCustomization } from '../components/CustomizationProvider';
+import { Button, CardBox, Screen } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import type { Stats } from '../lib/types';
@@ -10,60 +13,75 @@ import { colors, fontSize, radius, spacing } from '../theme';
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { avatarPreset, setAvatar } = useCustomization();
+  const [avatarOpen, setAvatarOpen] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
-      api
-        .get<Stats>('/stats')
-        .then((res) => {
-          if (!cancelled) setStats(res);
-        })
-        .catch(() => undefined);
+      api.
+      get<Stats>('/stats').
+      then((res) => {
+        if (!cancelled) setStats(res);
+      }).
+      catch(() => undefined);
       return () => {
         cancelled = true;
       };
-    }, []),
+    }, [])
   );
 
   const weeklyAnswered = stats?.last7Days.reduce((sum, day) => sum + day.answered, 0) ?? 0;
   const weeklyCorrect = stats?.last7Days.reduce((sum, day) => sum + day.correct, 0) ?? 0;
-  const weeklyAccuracy = weeklyAnswered === 0 ? 0 : Math.round((weeklyCorrect / weeklyAnswered) * 100);
-  const initial = (user?.nickname ?? '?').trim().slice(0, 1).toUpperCase() || '?';
+  const weeklyAccuracy = weeklyAnswered === 0 ? 0 : Math.round(weeklyCorrect / weeklyAnswered * 100);
   const joined = user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : '';
 
   return (
     <Screen>
       <View style={styles.hero}>
-        <View style={styles.bigAvatar}>
-          <Text style={styles.bigAvatarText}>{initial}</Text>
-        </View>
-        <Text style={styles.nickname}>{user?.nickname ?? '同学'}</Text>
-        {user?.account ? (
-          <Text style={styles.account} selectable>
-            登录账号：{user.account}
-          </Text>
-        ) : null}
-        {!user?.guest && user?.email ? <Text style={styles.email}>{user.email}</Text> : null}
-        {joined ? <Text style={styles.joined}>加入于 {joined}</Text> : null}
-        <Pressable style={styles.editButton} onPress={() => router.push('/settings')}>
-          <Text style={styles.editText}>修改资料</Text>
+        <Pressable
+          onLongPress={() => setAvatarOpen(true)}
+          delayLongPress={350}
+          style={({ pressed }) => [styles.avatarBtn, pressed && { opacity: 0.8 }]}
+          accessibilityLabel={t("更换头像")}
+          accessibilityHint={t("长按头像可更换")}
+        >
+          <Avatar size={76} preset={avatarPreset} name={user?.nickname ?? ''} />
         </Pressable>
+        <Pressable onPress={() => setAvatarOpen(true)} hitSlop={6}>
+          <Text style={styles.avatarHint}>{t("长按头像可更换")}</Text>
+        </Pressable>
+        <Text style={styles.nickname}>{user?.nickname ?? t("同学")}</Text>
+        {user?.account ?
+        <Text style={styles.account} selectable>{t("登录账号：{0}", { 0:
+            user.account })}
+        </Text> :
+        null}
+        {!user?.guest && user?.email ? <Text style={styles.email}>{user.email}</Text> : null}
+        {joined ? <Text style={styles.joined}>{t("加入于 {0}", { 0: joined })}</Text> : null}
+        <Button
+          label={t("修改资料")}
+          size="sm"
+          variant="soft"
+          icon="create-outline"
+          onPress={() => router.push('/settings')}
+          style={{ marginTop: spacing.md }}
+        />
       </View>
 
       <CardBox>
-        <Text style={styles.sectionLabel}>累计</Text>
-        <Row label="练习次数" value={`${stats?.attempts ?? 0} 次`} />
-        <Row label="总正确率" value={`${stats?.accuracy ?? 0}%`} />
-        <Row label="待复习" value={`${stats?.dueToday ?? 0} 道`} />
-        <Row label="未解决错题" value={`${stats?.openWrongItems ?? 0} 道`} />
+        <Text style={styles.sectionLabel}>{t("累计")}</Text>
+        <Row label={t("练习次数")} value={t("{0} 次", { 0: stats?.attempts ?? 0 })} />
+        <Row label={t("总正确率")} value={`${stats?.accuracy ?? 0}%`} />
+        <Row label={t("待复习")} value={t("{0} 道", { 0: stats?.dueToday ?? 0 })} />
+        <Row label={t("未解决错题")} value={t("{0} 道", { 0: stats?.openWrongItems ?? 0 })} />
       </CardBox>
 
       <CardBox>
-        <Text style={styles.sectionLabel}>最近 7 天</Text>
-        <Row label="答题数" value={`${weeklyAnswered} 道`} />
-        <Row label="本周正确率" value={`${weeklyAccuracy}%`} />
+        <Text style={styles.sectionLabel}>{t("最近 7 天")}</Text>
+        <Row label={t("答题数")} value={t("{0} 道", { 0: weeklyAnswered })} />
+        <Row label={t("本周正确率")} value={`${weeklyAccuracy}%`} />
         <View style={styles.bars}>
           {stats?.last7Days.map((day) => {
             const height = Math.min(48, day.answered * 6);
@@ -71,37 +89,42 @@ export default function ProfileScreen() {
               <View key={day.date} style={styles.barColumn}>
                 <View style={[styles.bar, { height: Math.max(4, height) }]} />
                 <Text style={styles.barLabel}>{day.date.slice(5)}</Text>
-              </View>
-            );
+              </View>);
+
           })}
         </View>
       </CardBox>
-    </Screen>
-  );
+
+      <PersonalizeSheet
+        visible={avatarOpen}
+        onClose={() => setAvatarOpen(false)}
+        mode="avatar"
+        previewTitle={user?.nickname ?? t("同学")}
+        previewSubtitle={t("预设头像")}
+        avatarPreset={avatarPreset}
+        avatarName={user?.nickname ?? ''}
+        onAvatar={setAvatar}
+        onReset={() => setAvatar('initial')}
+      />
+    </Screen>);
+
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: {label: string;value: string;}) {
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>
-    </View>
-  );
+    </View>);
+
 }
 
 const styles = StyleSheet.create({
   hero: { alignItems: 'center', paddingVertical: spacing.xl },
-  bigAvatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bigAvatarText: { color: '#fff', fontSize: 30, fontWeight: '700' },
-  nickname: { marginTop: spacing.md, fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
-  account: { marginTop: spacing.xs, fontSize: fontSize.body, fontWeight: '700', color: colors.primary },
+  avatarBtn: { borderRadius: 40 },
+  avatarHint: { marginTop: spacing.xs, fontSize: fontSize.caption, color: colors.textMuted },
+  nickname: { marginTop: spacing.sm, fontSize: fontSize.heading, fontWeight: '700', color: colors.text },
+  account: { marginTop: spacing.xs, fontSize: fontSize.body, fontWeight: '700', color: colors.primaryDeep },
   email: { marginTop: 2, fontSize: fontSize.caption, color: colors.textMuted },
   joined: { marginTop: 2, fontSize: 11, color: colors.textMuted },
   editButton: {
@@ -109,7 +132,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.primarySoft
   },
   editText: { fontSize: fontSize.caption, fontWeight: '600', color: colors.primary },
   sectionLabel: { fontSize: fontSize.caption, color: colors.textMuted, marginBottom: spacing.sm },
@@ -119,5 +142,5 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginTop: spacing.md, height: 70 },
   barColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '70%', borderRadius: 4, backgroundColor: colors.primary },
-  barLabel: { fontSize: 10, color: colors.textMuted },
+  barLabel: { fontSize: 10, color: colors.textMuted }
 });

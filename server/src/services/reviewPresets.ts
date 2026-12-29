@@ -99,8 +99,10 @@ export function buildReviewPresets(input: {
   sources: ReviewSourceInput[];
   derivedDocs: DerivedDocLite[];
   dailyMinutes: number;
+  locale?: 'zh' | 'en';
 }): ReviewPreset[] {
   const { derivedDocs, dailyMinutes } = input;
+  const en = input.locale === 'en';
   const sources = [...input.sources].sort((a, b) => b.priority - a.priority);
   if (sources.length === 0) return [];
 
@@ -148,91 +150,165 @@ export function buildReviewPresets(input: {
         ? 'light'
         : 'balanced';
 
+  const L = en
+    ? {
+        balancedName: 'Balanced Booster',
+        balancedTagline: 'Build the framework first, then self-test — the everyday routine',
+        balancedBadge: 'Recommended Mix',
+        lightName: 'Light & Easy',
+        lightTagline: 'Listen and skim — painless for commutes and bedtime',
+        lightBadge: 'Quick Sessions',
+        intensiveName: 'Weak-Spot Crusher',
+        intensiveTagline: 'Compare confusables, explain aloud, redo mistakes',
+        intensiveBadge: 'Exam Sprint',
+        mindmap: 'Mind Map',
+        compare: 'Comparison Table',
+        cheatsheet: 'Cheat Sheet',
+        podcast: 'Audio Podcast',
+        feynman: 'Feynman Explain',
+        quiz: 'Practice Quiz',
+        miniQuiz: 'Quick Mini Quiz',
+        actStructure: 'View Structure',
+        actCompare: 'Compare',
+        actQuiz: 'Quiz Check',
+        actListen: 'Listen',
+        actRecall: 'Quick Recall',
+        actQuick: 'Quick Check',
+        actExplain: 'Explain Aloud',
+        actMistake: 'Mistake Check',
+        rBalancedMap: `Recall and expand the branches of "${cleanTitle(main.title)}" with twigs hidden`,
+        rBalancedCompare: `Cover the answer column and tell apart the key points of "${cleanTitle(second.title)}"`,
+        rBalancedQuiz: main.deckId
+          ? `Check with ${main.dueCards > 0 ? `${main.dueCards} due cards or ` : ''}weak questions; counts toward your mastery profile`
+          : `Not tested yet — take ${count(8)} questions to find out where you stand`,
+        rLightPodcast: `Listen to the two-host discussion on "${cleanTitle(podcastSrc.title)}"; auto-pause after questions is available`,
+        rLightCheat: `Hide the bold keywords and recite the key points of "${cleanTitle(podcastSrc.title)}"`,
+        rLightQuiz: 'Listening and skimming alone is fine — uncheck this step; or do 3 quick questions to check your memory',
+        rIntensiveCompare: `Cover the comparison column first and sort out the confusable points in "${cleanTitle(main.title)}"`,
+        rIntensiveFeynman: 'No options — explain the idea in your own words, then check against the key points',
+        rIntensiveQuiz: weakTotal > 0 ? `Redo ${weakTotal} unresolved mistakes first, then tackle weak questions` : 'Interleaved self-test across sections to spot what is not solid yet',
+      }
+    : {
+        balancedName: '均衡提分包',
+        balancedTagline: '先理框架再自测，日常标准复习',
+        balancedBadge: '推荐搭配',
+        lightName: '碎片轻松包',
+        lightTagline: '听播客、扫速记，通勤睡前不费脑',
+        lightBadge: '碎片时间',
+        intensiveName: '薄弱攻坚包',
+        intensiveTagline: '辨析易混、复述讲透、重做错题',
+        intensiveBadge: '考前冲刺',
+        mindmap: '思维导图',
+        compare: '易混对比表',
+        cheatsheet: '一页速记单',
+        podcast: '音频播客',
+        feynman: '费曼复述',
+        quiz: '刷题自测',
+        miniQuiz: '迷你快测',
+        actStructure: '看结构',
+        actCompare: '辨易混',
+        actQuiz: '做题检验',
+        actListen: '听回顾',
+        actRecall: '快扫背',
+        actQuick: '快验收',
+        actExplain: '讲出来',
+        actMistake: '错题检验',
+        rBalancedMap: `收起细枝凭记忆展开《${cleanTitle(main.title)}》分支`,
+        rBalancedCompare: `遮住答案列辨析《${cleanTitle(second.title)}》考点`,
+        rBalancedQuiz: main.deckId
+          ? `用 ${main.dueCards > 0 ? `${main.dueCards} 张到期卡或` : ''}薄弱题检验效果，计入掌握画像`
+          : `还没测过这篇，出 ${count(8)} 道题摸底`,
+        rLightPodcast: `听《${cleanTitle(podcastSrc.title)}》双人对谈，可开提问后自动暂停思考`,
+        rLightCheat: `隐藏加粗关键词默背《${cleanTitle(podcastSrc.title)}》核心点`,
+        rLightQuiz: '只听看不做题也可以取消勾选本步；做 3 道快速验证记忆',
+        rIntensiveCompare: `先遮住对比列，把《${cleanTitle(main.title)}》易混点分清楚`,
+        rIntensiveFeynman: '不给选项，用自己的话把原理讲明白，再对照答案要点自评',
+        rIntensiveQuiz: weakTotal > 0 ? `优先重练 ${weakTotal} 处未消化错题，再补薄弱题` : '跨章节交错自测，找出还没吃透的点',
+      };
+
   const presets: Omit<ReviewPreset, 'recommended'>[] = [
     {
       id: 'balanced',
-      name: '均衡提分包',
-      tagline: '先理框架再自测，日常标准复习',
-      badge: '推荐搭配',
+      name: L.balancedName,
+      tagline: L.balancedTagline,
+      badge: L.balancedBadge,
       estMinutes: 0,
       steps: [
         step('b-mindmap', 'mindmap', {
-          typeLabel: '思维导图',
-          actionLabel: '看结构',
+          typeLabel: L.mindmap,
+          actionLabel: L.actStructure,
           estMinutes: mins(3),
-          reason: `收起细枝凭记忆展开《${cleanTitle(main.title)}》分支`,
+          reason: L.rBalancedMap,
         }, main),
         step('b-compare', 'compare', {
-          typeLabel: '易混对比表',
-          actionLabel: '辨易混',
+          typeLabel: L.compare,
+          actionLabel: L.actCompare,
           estMinutes: mins(3),
-          reason: `遮住答案列辨析《${cleanTitle(second.title)}》考点`,
+          reason: L.rBalancedCompare,
         }, second),
         step('b-quiz', 'quiz', {
-          typeLabel: '刷题自测',
-          actionLabel: '做题检验',
+          typeLabel: L.quiz,
+          actionLabel: L.actQuiz,
           estMinutes: mins(10),
           count: count(8),
-          reason: main.deckId
-            ? `用 ${main.dueCards > 0 ? `${main.dueCards} 张到期卡或` : ''}薄弱题检验效果，计入掌握画像`
-            : `还没测过这篇，出 ${count(8)} 道题摸底`,
+          reason: L.rBalancedQuiz,
         }, main),
       ],
     },
     {
       id: 'light',
-      name: '碎片轻松包',
-      tagline: '听播客、扫速记，通勤睡前不费脑',
-      badge: '碎片时间',
+      name: L.lightName,
+      tagline: L.lightTagline,
+      badge: L.lightBadge,
       estMinutes: 0,
       steps: [
         step('l-podcast', 'podcast', {
-          typeLabel: '音频播客',
-          actionLabel: '听回顾',
+          typeLabel: L.podcast,
+          actionLabel: L.actListen,
           estMinutes: mins(6),
-          reason: `听《${cleanTitle(podcastSrc.title)}》双人对谈，可开提问后自动暂停思考`,
+          reason: L.rLightPodcast,
         }, podcastSrc),
         step('l-cheatsheet', 'cheatsheet', {
-          typeLabel: '一页速记单',
-          actionLabel: '快扫背',
+          typeLabel: L.cheatsheet,
+          actionLabel: L.actRecall,
           estMinutes: mins(4),
-          reason: `隐藏加粗关键词默背《${cleanTitle(podcastSrc.title)}》核心点`,
+          reason: L.rLightCheat,
         }, podcastSrc),
         step('l-quiz', 'quiz', {
-          typeLabel: '迷你快测',
-          actionLabel: '快验收',
+          typeLabel: L.miniQuiz,
+          actionLabel: L.actQuick,
           estMinutes: mins(3),
           count: 3,
-          reason: '只听看不做题也可以取消勾选本步；做 3 道快速验证记忆',
+          reason: L.rLightQuiz,
         }, podcastSrc),
       ],
     },
     {
       id: 'intensive',
-      name: '薄弱攻坚包',
-      tagline: '辨析易混、复述讲透、重做错题',
-      badge: '考前冲刺',
+      name: L.intensiveName,
+      tagline: L.intensiveTagline,
+      badge: L.intensiveBadge,
       estMinutes: 0,
       steps: [
         step('i-compare', 'compare', {
-          typeLabel: '易混对比表',
-          actionLabel: '辨易混',
+          typeLabel: L.compare,
+          actionLabel: L.actCompare,
           estMinutes: mins(4),
-          reason: `先遮住对比列，把《${cleanTitle(main.title)}》易混点分清楚`,
+          reason: L.rIntensiveCompare,
         }, main),
         step('i-feynman', 'feynman', {
-          typeLabel: '费曼复述',
-          actionLabel: '讲出来',
+          typeLabel: L.feynman,
+          actionLabel: L.actExplain,
           estMinutes: mins(4),
           count: Math.min(4, count(2)),
-          reason: '不给选项，用自己的话把原理讲明白，再对照答案要点自评',
+          reason: L.rIntensiveFeynman,
         }, main),
         step('i-quiz', 'quiz', {
-          typeLabel: '刷题自测',
-          actionLabel: '错题检验',
+          typeLabel: L.quiz,
+          actionLabel: L.actMistake,
           estMinutes: mins(10),
           count: count(10),
-          reason: weakTotal > 0 ? `优先重练 ${weakTotal} 处未消化错题，再补薄弱题` : '跨章节交错自测，找出还没吃透的点',
+          reason: L.rIntensiveQuiz,
         }, main),
       ],
     },

@@ -4,8 +4,9 @@ import { gunzipSync } from 'node:zlib';
 import { createWorker, type Worker } from 'tesseract.js';
 import { z } from 'zod';
 import { env } from '../../env';
+import { localeRule, type OutputLocale } from './locale';
 import { ApiError } from '../../middleware/error';
-import { SOLVE_SYSTEM_PROMPT, buildSolvePrompt } from './prompts';
+import { buildSolvePrompt, solveSystemPrompt } from './prompts';
 import { draftCardSchema, sanitizeCard, type DraftCard } from './types';
 
 // 拍照学习：先区分单题 / 多题 / 笔记；视觉模型不可用时走本地 OCR，再用文本模型补讲解
@@ -76,8 +77,10 @@ export function normalizeSolve(
     degraded?: boolean;
     ocrFallback?: boolean;
     fallbackText?: string;
+    locale?: OutputLocale;
   },
 ): SolveResult {
+  const en = meta.locale === 'en';
   let contentType = raw.contentType;
   if (contentType === 'multi_question' && raw.candidates.length < 2) contentType = 'question';
 
@@ -91,7 +94,7 @@ export function normalizeSolve(
   };
 
   if (contentType === 'notes') {
-    const title = (raw.summary?.title || raw.question || '笔记重点').slice(0, 30);
+    const title = (raw.summary?.title || raw.question || (en ? 'Key Notes' : '笔记重点')).slice(0, 30);
     return {
       ...common,
       contentType,
@@ -107,14 +110,14 @@ export function normalizeSolve(
 
   const steps: SolveStep[] = raw.steps.slice(0, 8).map((step, index) =>
     typeof step === 'string'
-      ? { title: `第 ${index + 1} 步`, detail: step }
-      : { title: step.title || `第 ${index + 1} 步`, detail: step.detail },
+      ? { title: en ? `Step ${index + 1}` : `第 ${index + 1} 步`, detail: step }
+      : { title: step.title || (en ? `Step ${index + 1}` : `第 ${index + 1} 步`), detail: step.detail },
   );
 
   return {
     ...common,
     contentType,
-    question: raw.question || meta.fallbackText || '未识别到题干',
+    question: raw.question || meta.fallbackText || (en ? 'Question text not recognized' : '未识别到题干'),
     hints: raw.hints.filter(Boolean).slice(0, 3),
     steps,
     answer: raw.answer,
@@ -156,15 +159,15 @@ export function prepareLanguageCache(ocrDir: string, langs: string[] = ['chi_sim
   }
 }
 
-export async function analyzeImage(buffer: Buffer, mime: string, mode: SolveMode = 'auto'): Promise<SolveResult> {
+export async function analyzeImage(buffer: Buffer, mime: string, mode: SolveMode = 'auto', locale: OutputLocale = 'zh'): Promise<SolveResult> {
   const startedAt = Date.now();
 
   const vision = resolveVisionConfig();
   if (vision) {
     try {
-      const parsed = await callSolveModel({ mode, image: { buffer, mime } }, vision);
+      const parsed = await callSolveModel({ mode, image: { buffer, mime } }, vision, locale);
       if (!parsed.question && !parsed.rawText) throw new Error('视觉模型未返回有效文字');
-      return normalizeSolve(parsed, { provider: 'vision', startedAt });
+      return normalizeSolve(parsed, { provider: 'vision', startedAt, locale });
     } catch (error) {
       console.warn('[vision] 视觉模型不可用，改用本地 OCR + 文本模型:', (error as Error).message);
     }
@@ -178,8 +181,8 @@ export async function analyzeImage(buffer: Buffer, mime: string, mode: SolveMode
   // 有文本模型就把 OCR 文字接着送去做提示、分步或笔记拆卡，不再只留一坨原文
   if (env.ai.enabled) {
     try {
-      const parsed = await callSolveModel({ mode, sourceText: ocrText });
-      return normalizeSolve(parsed, { provider: 'ocr', startedAt, ocrFallback: true, fallbackText: ocrText });
+      const parsed = await callSolveModel({ mode, sourceText: ocrText }, undefined, locale);
+      return normalizeSolve(parsed, { provider: 'ocr', startedAt, ocrFallback: true, fallbackText: ocrText, locale });
     } catch (error) {
       console.warn('[vision] OCR 后文本讲解也失败，退回纯文字:', (error as Error).message);
     }
@@ -190,19 +193,19 @@ export async function analyzeImage(buffer: Buffer, mime: string, mode: SolveMode
     question: mode === 'notes' ? '图片文字转写' : ocrText,
     rawText: ocrText,
   });
-  return normalizeSolve(raw, { provider: 'ocr', startedAt, degraded: true, fallbackText: ocrText });
+  return normalizeSolve(raw, { provider: 'ocr', startedAt, degraded: true, fallbackText: ocrText, locale });
 }
 
-export async function analyzeText(text: string, mode: SolveMode = 'question'): Promise<SolveResult> {
+export async function analyzeText(text: string, mode: SolveMode = 'question', locale: OutputLocale = 'zh'): Promise<SolveResult> {
   if (!env.ai.enabled) {
     throw new ApiError(503, 'AI_DISABLED', '当前未配置文本模型，无法生成讲解');
   }
   const startedAt = Date.now();
-  const parsed = await callSolveModel({ mode, sourceText: text });
+  const parsed = await callSolveModel({ mode, sourceText: text }, undefined, locale);
   if (!parsed.question && !parsed.rawText) {
     throw new ApiError(422, 'SOLVE_EMPTY', '模型没有读懂这段题目，换个说法再试');
   }
-  return normalizeSolve(parsed, { provider: 'text', startedAt, fallbackText: text });
+  return normalizeSolve(parsed, { provider: 'text', startedAt, fallbackText: text, locale });
 }
 
 // 拍讲义/课件只是要把字抄下来，不能走解题那套（会把正文改写成「题干 + 答案」）
@@ -287,6 +290,7 @@ async function callSolveModel(
     image?: { buffer: Buffer; mime: string };
   },
   vision?: VisionConfig,
+  locale: OutputLocale = 'zh',
 ): Promise<RawSolve> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.image ? 60_000 : 45_000);
@@ -294,13 +298,13 @@ async function callSolveModel(
   try {
     const userContent = input.image
       ? [
-          { type: 'text', text: buildSolvePrompt(input.mode) },
+          { type: 'text', text: buildSolvePrompt(input.mode, undefined, locale) },
           {
             type: 'image_url',
             image_url: { url: `data:${input.image.mime};base64,${input.image.buffer.toString('base64')}` },
           },
         ]
-      : buildSolvePrompt(input.mode, input.sourceText);
+      : buildSolvePrompt(input.mode, input.sourceText, locale);
 
     const endpoint = input.image && vision ? vision : { baseUrl: env.ai.baseUrl, apiKey: env.ai.apiKey, model: env.ai.model };
     const response = await fetch(`${endpoint.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -313,7 +317,7 @@ async function callSolveModel(
         model: endpoint.model,
         temperature: 0.2,
         messages: [
-          { role: 'system', content: SOLVE_SYSTEM_PROMPT },
+          { role: 'system', content: solveSystemPrompt(locale) + localeRule(locale) },
           { role: 'user', content: userContent },
         ],
         response_format: { type: 'json_object' },

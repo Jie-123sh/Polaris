@@ -1,9 +1,10 @@
-import { Link, useRouter } from 'expo-router';
+import { t } from "../../lib/i18n";import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../../lib/api';
 import type { User } from '../../lib/types';
 import { Button, ErrorText, Field, PageTitle, Screen } from '../../components/ui';
+import { LanguagePill } from '../../components/LanguageToggle';
 import { colors, fontSize, radius, spacing } from '../../theme';
 
 export default function RegisterScreen() {
@@ -17,28 +18,28 @@ export default function RegisterScreen() {
 
   const submit = async () => {
     if (!email.includes('@')) {
-      setError('邮箱格式不正确');
+      setError(t("邮箱格式不正确"));
       return;
     }
     if (password.length < 8) {
-      setError('密码至少 8 位');
+      setError(t("密码至少 8 位"));
       return;
     }
     if (password !== confirm) {
-      setError('两次输入的密码不一致');
+      setError(t("两次输入的密码不一致"));
       return;
     }
     setBusy(true);
     setError(null);
     try {
       // 只创建账号，不自动写入登录态：避免 AuthGate 立刻把已登录用户弹回首页而看不到账号
-      const result = await api.post<{ user: User }>('/auth/register', {
+      const result = await api.post<{user: User;}>('/auth/register', {
         email: email.trim().toLowerCase(),
-        password,
+        password
       });
       setAssignedAccount(result.user.account ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '注册失败');
+      setError(e instanceof Error ? e.message : t("注册失败"));
     } finally {
       setBusy(false);
     }
@@ -48,45 +49,47 @@ export default function RegisterScreen() {
   if (assignedAccount) {
     return (
       <Screen>
-        <PageTitle title="注册成功，请记好你的账号" subtitle="登录不使用邮箱，下次用下面这串数字账号登录" />
+        <PageTitle title={t("注册成功，请记好你的账号")} subtitle={t("登录不使用邮箱，下次用下面这串数字账号登录")} />
 
         <View style={styles.accountCard}>
-          <Text style={styles.accountLabel}>你的专属账号（8 位数字）</Text>
+          <Text style={styles.accountLabel}>{t("你的专属账号（8 位数字）")}</Text>
           <Text style={styles.accountNumber} selectable>
             {assignedAccount}
           </Text>
-          <Text style={styles.accountTip}>
-            点选上方数字可复制；登录后点头像进「个人信息」也能随时查看
+          <Text style={styles.accountTip}>{t("点选上方数字可复制；登录后点头像进「个人信息」也能随时查看")}
+
           </Text>
         </View>
 
         <View style={styles.howtoCard}>
-          <Text style={styles.howtoTitle}>下次怎么登录</Text>
-          <Text style={styles.howtoLine}>账号：{assignedAccount}</Text>
-          <Text style={styles.howtoLine}>密码：你刚才设置的密码</Text>
+          <Text style={styles.howtoTitle}>{t("下次怎么登录")}</Text>
+          <Text style={styles.howtoLine}>{t("账号：{0}", { 0: assignedAccount })}</Text>
+          <Text style={styles.howtoLine}>{t("密码：你刚才设置的密码")}</Text>
         </View>
 
         <Button
-          label="记住了，去用账号登录"
+          label={t("记住了，去用账号登录")}
+          size="lg"
           onPress={() =>
-            router.replace({
-              pathname: '/login',
-              params: { account: assignedAccount },
-            })
+          router.replace({
+            pathname: '/login',
+            params: { account: assignedAccount }
+          })
           }
         />
-      </Screen>
-    );
+      </Screen>);
+
   }
 
   return (
     <Screen>
-      <PageTitle title="创建账号" subtitle="只需邮箱和密码，系统会分配一个专属数字账号供以后登录" />
+      <LanguagePill style={{ marginBottom: spacing.sm }} />
+      <PageTitle title={t("创建账号")} subtitle={t("只需邮箱和密码，系统会分配一个专属数字账号供以后登录")} />
 
       <ErrorText message={error} />
 
       <Field
-        label="邮箱"
+        label={t("邮箱")}
         value={email}
         onChangeText={setEmail}
         placeholder="you@mumail.ie"
@@ -94,19 +97,19 @@ export default function RegisterScreen() {
         keyboardType="email-address"
         autoComplete="email"
       />
-      <Field label="密码" value={password} onChangeText={setPassword} placeholder="至少 8 位" secureTextEntry />
-      <Field label="确认密码" value={confirm} onChangeText={setConfirm} placeholder="再输一次" secureTextEntry />
+      <Field label={t("密码")} value={password} onChangeText={setPassword} placeholder={t("至少 8 位")} secureTextEntry />
+      <Field label={t("确认密码")} value={confirm} onChangeText={setConfirm} placeholder={t("再输一次")} secureTextEntry />
 
-      <Button label="注册并分配账号" onPress={submit} loading={busy} style={{ marginTop: spacing.sm }} />
+      <Button label={t("注册并分配账号")} size="lg" onPress={submit} loading={busy} style={{ marginTop: spacing.sm }} />
 
       <View style={styles.footer}>
-        <Text style={styles.footerText}>已经有账号？</Text>
-        <Link href="/login" style={styles.link}>
-          去登录
+        <Text style={styles.footerText}>{t("已经有账号？")}</Text>
+        <Link href="/login" style={styles.link}>{t("去登录")}
+
         </Link>
       </View>
-    </Screen>
-  );
+    </Screen>);
+
 }
 
 const styles = StyleSheet.create({
@@ -116,7 +119,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     paddingVertical: spacing.xxl,
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.lg
   },
   accountLabel: { fontSize: fontSize.body, color: colors.textMuted },
   accountNumber: {
@@ -124,7 +127,7 @@ const styles = StyleSheet.create({
     fontSize: 38,
     fontWeight: '800',
     letterSpacing: 2,
-    color: colors.primary,
+    color: colors.primaryDeep
   },
   accountTip: { marginTop: spacing.md, fontSize: fontSize.caption, color: colors.textMuted, textAlign: 'center' },
   howtoCard: {
@@ -134,11 +137,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.lg,
     marginBottom: spacing.xl,
-    gap: spacing.xs,
+    gap: spacing.xs
   },
   howtoTitle: { fontSize: fontSize.caption, fontWeight: '700', color: colors.textMuted, marginBottom: 2 },
   howtoLine: { fontSize: fontSize.body, color: colors.text, fontWeight: '600' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl, gap: spacing.xs },
   footerText: { color: colors.textMuted, fontSize: fontSize.body },
-  link: { color: colors.primary, fontSize: fontSize.body, fontWeight: '600' },
+  link: { color: colors.primaryDeep, fontSize: fontSize.body, fontWeight: '600' }
 });

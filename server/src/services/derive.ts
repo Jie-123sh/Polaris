@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { env } from '../env';
+import { localeRule, type OutputLocale } from './ai/locale';
 
 // 一篇提纲衍生出的五类学习材料：思维导图 / 易混对比表 / 一页速记单（含术语表）/ 音频播客文字稿 / 讲解视频分镜稿
 // 统一存 Document 表，靠 kind 区分；音视频在客户端用系统语音（expo-speech）播放，零额外 TTS 费用
@@ -145,10 +146,11 @@ function sourceTitleClean(title: string): string {
 // ---------------- 2. 易混对比表 ----------------
 
 const COMPARE_HEADER = '| 概念 / 对比项 | 核心定义与机制 | 关键区别与适用场景 | 一句话记忆 |';
+const COMPARE_HEADER_EN = '| Concept / Item | Core Definition & Mechanism | Key Difference & When to Use | One-line Memory Hook |';
 const COMPARE_SEP = '| --- | --- | --- | --- |';
 
 /** 把任意 Markdown 表格规整为固定 4 列对比表，并保留表格后面的坑点要点 */
-export function normalizeCompareMarkdown(raw: string, title = '易混对比表'): string {
+export function normalizeCompareMarkdown(raw: string, title = '易混对比表', locale: OutputLocale = 'zh'): string {
   const clean = stripFence(raw);
   const lines = clean.split(/\r?\n/);
   const tableRows: string[][] = [];
@@ -182,7 +184,7 @@ export function normalizeCompareMarkdown(raw: string, title = '易混对比表')
 
   // 第一行若是表头（含“概念/对比/名称”等字样且不含定义数据）则替换为标准表头
   let dataRows = tableRows;
-  if (tableRows.length > 0 && /概念|对比|名称|术语|项目/.test(tableRows[0]!.join('')) && tableRows.length >= 2) {
+  if (tableRows.length > 0 && /概念|对比|名称|术语|项目|concept|compar|item|term/i.test(tableRows[0]!.join('')) && tableRows.length >= 2) {
     dataRows = tableRows.slice(1);
   }
   if (dataRows.length < 2) throw new Error('对比表有效行不足');
@@ -192,9 +194,11 @@ export function normalizeCompareMarkdown(raw: string, title = '易混对比表')
     return `| ${cols.map((c) => c || '—').join(' | ')} |`;
   });
 
-  const out = [`# ${sourceTitleClean(title)} · 易混对比表`, '', COMPARE_HEADER, COMPARE_SEP, ...body];
+  const out = locale === 'en'
+    ? [`# ${sourceTitleClean(title)} · Comparison Table`, '', COMPARE_HEADER_EN, COMPARE_SEP, ...body]
+    : [`# ${sourceTitleClean(title)} · 易混对比表`, '', COMPARE_HEADER, COMPARE_SEP, ...body];
   if (tailBullets.length) {
-    out.push('', '## 最容易踩的坑', ...tailBullets.slice(0, 4));
+    out.push('', locale === 'en' ? '## Common Pitfalls' : '## 最容易踩的坑', ...tailBullets.slice(0, 4));
   }
   return out.join('\n');
 }
@@ -238,12 +242,12 @@ export function fallbackCompare(sourceMarkdown: string, rootTitle: string): stri
 
 // ---------------- 3. 一页速记单 ----------------
 
-export function normalizeCheatsheetMarkdown(raw: string, title: string): string {
+export function normalizeCheatsheetMarkdown(raw: string, title: string, locale: OutputLocale = 'zh'): string {
   const clean = stripFence(raw);
   const withoutH1 = clean.replace(/^#\s+.*$/m, '').trim();
   const capped = withoutH1.length > 3600 ? `${withoutH1.slice(0, 3600)}\n` : withoutH1;
   if (capped.length < 80) throw new Error('速记单内容过短');
-  return `# ${sourceTitleClean(title)} · 一页速记单\n\n${capped}`;
+  return `# ${sourceTitleClean(title)} · ${locale === 'en' ? 'Cheat Sheet' : '一页速记单'}\n\n${capped}`;
 }
 
 export function fallbackCheatsheet(sourceMarkdown: string, rootTitle: string): string {
@@ -287,15 +291,21 @@ export const podcastSchema = z.object({
 
 export type PodcastTurn = z.infer<typeof podcastTurnSchema>;
 
-export function podcastToMarkdown(rootTitle: string, turns: PodcastTurn[]): string {
+export function podcastToMarkdown(rootTitle: string, turns: PodcastTurn[], locale: OutputLocale = 'zh'): string {
+  const en = locale === 'en';
   const body = turns
     .filter((t) => t.text.trim())
     .slice(0, 30)
-    .map((t) => `**【${t.speaker === 'host' ? '主持人' : '讲师'}】** ${t.text.trim()}`);
+    .map((t) => {
+      const who = t.speaker === 'host' ? (en ? 'Host' : '主持人') : (en ? 'Expert' : '讲师');
+      return `**【${who}】** ${t.text.trim()}`;
+    });
   return [
-    `# ${sourceTitleClean(rootTitle)} · 音频播客`,
+    `# ${sourceTitleClean(rootTitle)} · ${en ? 'Audio Podcast' : '音频播客'}`,
     '',
-    '> 双人学习播客：主持人提问引导，讲师拆解考点与易错点。点上方「播放」收听（系统语音双音色演绎），也可导出 Word / PDF 文字稿。',
+    en
+      ? '> Two-host study podcast: the host asks guiding questions and the expert unpacks key points and common mistakes. Tap Play above to listen (system TTS with two voices), or export the transcript to Word / PDF.'
+      : '> 双人学习播客：主持人提问引导，讲师拆解考点与易错点。点上方「播放」收听（系统语音双音色演绎），也可导出 Word / PDF 文字稿。',
     '',
     ...body,
   ].join('\n\n');
@@ -334,7 +344,8 @@ export const videoSchema = z.object({
 
 export type SlideItem = z.infer<typeof slideItemSchema>;
 
-export function videoToMarkdown(rootTitle: string, slides: SlideItem[]): string {
+export function videoToMarkdown(rootTitle: string, slides: SlideItem[], locale: OutputLocale = 'zh'): string {
+  const en = locale === 'en';
   const blocks = slides.slice(0, 12).map((s, i) => {
     const pts = s.points
       .map((p) => p.replace(/\*\*/g, '').trim())
@@ -342,9 +353,9 @@ export function videoToMarkdown(rootTitle: string, slides: SlideItem[]): string 
       .slice(0, 4)
       .map((p) => `- ${p.slice(0, 60)}`);
     const narration = (s.narration.trim() || s.heading).slice(0, 240);
-    return [`## ${i + 1}. ${cleanLineText(s.heading).slice(0, 40)}`, ...pts, `> 旁白：${narration}`].join('\n');
+    return [`## ${i + 1}. ${cleanLineText(s.heading).slice(0, 40)}`, ...pts, en ? `> Narration: ${narration}` : `> 旁白：${narration}`].join('\n');
   });
-  return [`# ${sourceTitleClean(rootTitle)} · 讲解视频概览`, '', ...blocks].join('\n\n');
+  return [`# ${sourceTitleClean(rootTitle)} · ${en ? 'Video Overview' : '讲解视频概览'}`, '', ...blocks].join('\n\n');
 }
 
 export function fallbackVideo(sourceMarkdown: string, rootTitle: string): SlideItem[] {
@@ -406,7 +417,47 @@ async function callModel(system: string, user: string, json: boolean, maxTokens:
   throw lastError instanceof Error ? lastError : new Error('AI 请求失败');
 }
 
-function buildPrompt(type: DeriveType, sourceTitle: string, sourceMarkdown: string): { system: string; user: string; json: boolean; maxTokens: number } {
+function buildPrompt(type: DeriveType, sourceTitle: string, sourceMarkdown: string, locale: OutputLocale = 'zh'): { system: string; user: string; json: boolean; maxTokens: number } {
+  if (locale === 'en') {
+    const baseEn = `Source title: ${sourceTitle}\n\nSource outline (Markdown):\n${sourceMarkdown.slice(0, 18000)}`;
+    switch (type) {
+      case 'mindmap':
+        return {
+          system: 'You are a mind map outline expert. Output ONLY a plain Markdown outline with no greeting, code fence or table.',
+          user: `${baseEn}\n\nThe source may be in Chinese, but you MUST write every node in English. Condense it into a mind map Markdown outline:\n- First line: \`# Central Topic\` (≤ 6 words)\n- Use \`## \` for 5–8 main branches (topic module names, ≤ 8 words each)\n- Under each branch use \`- \` for 3–5 key points, then indent two spaces with \`  - \` for keywords, max 3 levels\n- Each node ≤ 12 words; write keyword phrases only, never long sentences.`,
+          json: false,
+          maxTokens: 2500,
+        };
+      case 'compare':
+        return {
+          system: 'You are an exam comparison-table expert. Output ONLY Markdown body, no code fences. Write in English.',
+          user: `${baseEn}\n\nFind the 4–8 most easily confused concept/mechanism/method pairs in this material and output (in English):\n1) A Markdown table with exactly 4 columns and this fixed header:\n| Concept / Item | Core Definition & Mechanism | Key Difference & When to Use | One-line Memory Hook |\nKeep each cell under 20 words, concise and accurate.\n2) After the table, write \`## Common Pitfalls\` with 3 \`- \` bullet reminders.`,
+          json: false,
+          maxTokens: 2500,
+        };
+      case 'cheatsheet':
+        return {
+          system: 'You are an exam cram-sheet editor. Output ONLY Markdown body in English, no code fences; total 500–750 words (one A4 page).',
+          user: `${baseEn}\n\nCreate a one-page cheat sheet in English with exactly these 4 level-2 headings (do NOT output a level-1 # heading):\n## Key Takeaways\n(exactly 5 \`- \` bullets, each ≤ 18 words)\n## Glossary\n(a 2-column Markdown table with header \`| Term | One-line Definition |\`, 8–10 core terms/abbreviations)\n## Formulas & Rules\n(4–6 core formulas, parameters or process rules as a list or inline code; for non-formula subjects use mnemonics and answer templates)\n## Common Mistakes\n(3 \`- \` bullets of the easiest ways to lose marks)`,
+          json: false,
+          maxTokens: 2500,
+        };
+      case 'podcast':
+        return {
+          system: 'You are a two-host study podcast scriptwriter. Natural, friendly, like friends explaining exam points. Output JSON only, in English.',
+          user: `${baseEn}\n\nAdapt this material into a ~2-minute two-host podcast dialogue in English, output JSON:\n{"turns":[{"speaker":"host","text":"..."},{"speaker":"expert","text":"..."}]}\nRequirements:\n- 14–18 turns; host asks questions, follows up and summarizes for listeners; expert explains plainly, gives short examples and points out common traps.\n- Each text is 22–45 words, conversational and naturally connected, no script-reading tone, no Markdown symbols.\n- Write every turn in English even if the source material is Chinese.`,
+          json: true,
+          maxTokens: 3500,
+        };
+      case 'video':
+        return {
+          system: 'You are a micro-lecture video director. Split the study material into logically clear slides. Output JSON only, in English.',
+          user: `${baseEn}\n\nTurn the material into a 6–8 slide overview (auto-advancing micro-lecture) in English, output JSON:\n{"slides":[{"heading":"Slide title","points":["Point 1","Point 2","Point 3"],"narration":"Narration for this slide"}]}\nRequirements:\n- Slide 1 is an overview/intro, the last slide is a summary with common mistakes, middle slides cover core points in logical order.\n- Each slide has 2–3 points, each ≤ 12 words, suitable for displaying on a slide.\n- Each narration is 30–60 words of conversational explanation, vivid, not just reading the screen text, no Markdown symbols.\n- Write every field in English even if the source material is Chinese.`,
+          json: true,
+          maxTokens: 3500,
+        };
+    }
+  }
   const base = `源材料标题：${sourceTitle}\n\n源提纲内容（Markdown）：\n${sourceMarkdown.slice(0, 18000)}`;
   switch (type) {
     case 'mindmap':
@@ -452,22 +503,23 @@ export async function generateDerived(
   type: DeriveType,
   sourceTitle: string,
   sourceMarkdown: string,
+  locale: OutputLocale = 'zh',
 ): Promise<{ markdown: string; provider: 'ai' | 'fallback' }> {
   if (env.ai.enabled) {
     try {
-      const p = buildPrompt(type, sourceTitle, sourceMarkdown);
-      const raw = await callModel(p.system, p.user, p.json, p.maxTokens);
+      const p = buildPrompt(type, sourceTitle, sourceMarkdown, locale);
+      const raw = await callModel(p.system + localeRule(locale), p.user, p.json, p.maxTokens);
       switch (type) {
         case 'mindmap':
           return { markdown: cleanMindmapMarkdown(raw, sourceTitle), provider: 'ai' };
         case 'compare':
-          return { markdown: normalizeCompareMarkdown(raw, sourceTitle), provider: 'ai' };
+          return { markdown: normalizeCompareMarkdown(raw, sourceTitle, locale), provider: 'ai' };
         case 'cheatsheet':
-          return { markdown: normalizeCheatsheetMarkdown(raw, sourceTitle), provider: 'ai' };
+          return { markdown: normalizeCheatsheetMarkdown(raw, sourceTitle, locale), provider: 'ai' };
         case 'podcast':
-          return { markdown: podcastToMarkdown(sourceTitle, podcastSchema.parse(JSON.parse(extractJson(raw))).turns), provider: 'ai' };
+          return { markdown: podcastToMarkdown(sourceTitle, podcastSchema.parse(JSON.parse(extractJson(raw))).turns, locale), provider: 'ai' };
         case 'video':
-          return { markdown: videoToMarkdown(sourceTitle, videoSchema.parse(JSON.parse(extractJson(raw))).slides), provider: 'ai' };
+          return { markdown: videoToMarkdown(sourceTitle, videoSchema.parse(JSON.parse(extractJson(raw))).slides, locale), provider: 'ai' };
       }
     } catch (err) {
       console.warn(`[derive] ${type} AI 生成失败，使用本地兜底:`, err instanceof Error ? err.message : err);
@@ -485,5 +537,32 @@ export async function generateDerived(
       return { markdown: podcastToMarkdown(sourceTitle, fallbackPodcast(sourceMarkdown, sourceTitle)), provider: 'fallback' };
     case 'video':
       return { markdown: videoToMarkdown(sourceTitle, fallbackVideo(sourceMarkdown, sourceTitle)), provider: 'fallback' };
+  }
+}
+
+/** 把一篇已存文档翻译成目标语言（标题 + 正文），保留 Markdown 结构；AI 不可用时返回 null */
+export async function translateDocument(
+  title: string,
+  markdown: string,
+  target: OutputLocale,
+): Promise<{ title: string; markdown: string } | null> {
+  if (!env.ai.enabled) return null;
+  const langName = target === 'en' ? 'English' : 'Simplified Chinese';
+  const system = [
+    `You are a professional academic translator. Translate the given study document into ${langName}.`,
+    'Preserve ALL Markdown structure exactly: headings levels, tables (same column count), lists, bold/italic, blockquotes, horizontal rules, inline tags/emoji prefixes, speaker markers and slide separators.',
+    'Translate the title and every human-readable text; keep code, formulas, URLs and inline symbols unchanged. Do not add or remove content.',
+    'Return ONLY a JSON object: {"title":"translated title","content":"translated markdown"}',
+  ].join('\n');
+  try {
+    const raw = await callModel(system, JSON.stringify({ title, content: markdown.slice(0, 20000) }), true, 8000);
+    const parsed = JSON.parse(extractJson(raw)) as { title?: unknown; content?: unknown };
+    const newTitle = typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim().slice(0, 120) : title;
+    const newContent = typeof parsed.content === 'string' ? parsed.content.trim() : '';
+    if (!newContent) return null;
+    return { title: newTitle, markdown: newContent };
+  } catch (err) {
+    console.warn('[translate] AI 翻译失败:', err instanceof Error ? err.message : err);
+    return null;
   }
 }

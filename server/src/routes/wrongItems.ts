@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
+import { parseLocale } from '../services/ai/locale';
+import { translateDeckInPlace } from '../services/deckL10n';
+import { localizeDeckTitles } from '../services/titleL10n';
 
 export const wrongItemsRouter = Router();
 wrongItemsRouter.use(requireAuth);
@@ -32,14 +35,39 @@ wrongItemsRouter.get(
       orderBy: [{ lastWrongAt: 'desc' }],
       include: {
         card: {
-          include: { deck: { select: { id: true, title: true } } },
+          include: { deck: { select: { id: true, title: true, language: true, titleEn: true, titleZh: true } } },
         },
       },
     });
+    // 错题所属卡组如果语言和界面不一致，先在原地转换整组（每张卡+解析一起翻），再返回英文内容
+    const locale = parseLocale(req.query.locale);
+    const decksToLocalize = new Map<string, { id: string; language: string }>();
+    for (const item of items) {
+      if (item.card.deck.language !== locale) decksToLocalize.set(item.card.deck.id, item.card.deck);
+    }
+    for (const deck of decksToLocalize.values()) {
+      await translateDeckInPlace(deck.id, userId, locale).catch(() => undefined);
+    }
+    const localized = decksToLocalize.size > 0
+      ? await prisma.wrongItem.findMany({
+          where: {
+            userId,
+            resolved: includeResolved ? undefined : false,
+            card: deckId ? { deckId } : undefined,
+          },
+          orderBy: [{ lastWrongAt: 'desc' }],
+          include: {
+            card: {
+              include: { deck: { select: { id: true, title: true, language: true, titleEn: true, titleZh: true } } },
+            },
+          },
+        })
+      : items;
+    const deckTitleMap = await localizeDeckTitles(localized.map((i) => i.card.deck), locale);
 
     res.json({
-      total: items.length,
-      items: items.map((item) => ({
+      total: localized.length,
+      items: localized.map((item) => ({
         id: item.id,
         wrongCount: item.wrongCount,
         lastWrongAt: item.lastWrongAt,
@@ -52,7 +80,7 @@ wrongItemsRouter.get(
           answer: item.card.answer,
           explanation: item.card.explanation ?? '',
         },
-        deck: { id: item.card.deck.id, title: item.card.deck.title },
+        deck: { id: item.card.deck.id, title: deckTitleMap.get(item.card.deck.id) ?? item.card.deck.title, language: item.card.deck.language },
       })),
     });
   }),

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
+import { parseLocale } from '../services/ai/locale';
 import { createPlanForUser, getOrCreatePlanForUser, loadSerializedPlan } from '../services/learner/engine';
 
 export const planRouter = Router();
@@ -12,6 +13,7 @@ const querySchema = z.object({
   days: z.coerce.number().int().min(1).max(14).default(7),
   dailyMinutes: z.coerce.number().int().min(15).max(180).default(40),
   refresh: z.enum(['true', 'false']).optional().default('false'),
+  locale: z.enum(['zh', 'en']).optional(),
 });
 
 const generateSchema = z.object({
@@ -21,6 +23,7 @@ const generateSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'targetDate 格式应为 YYYY-MM-DD')
     .optional(),
+  locale: z.enum(['zh', 'en']).optional(),
 });
 
 // GET /api/plan —— 读取当前专属复习计划（第一次访问自动生成，支持 ?dailyMinutes=&days=&refresh=true）
@@ -31,7 +34,7 @@ planRouter.get(
     const q = querySchema.parse(req.query);
     const result = await getOrCreatePlanForUser(
       userId,
-      { dailyMinutes: q.dailyMinutes, days: q.days },
+      { dailyMinutes: q.dailyMinutes, days: q.days, locale: parseLocale(q.locale) },
       q.refresh === 'true',
     );
     res.json(result);
@@ -53,6 +56,7 @@ planRouter.post(
       dailyMinutes: input.dailyMinutes,
       days: input.days,
       targetDate,
+      locale: parseLocale(input.locale),
     });
     res.status(201).json(result);
   }),
@@ -76,7 +80,7 @@ planRouter.post(
     });
 
     // 直接序列化原计划，保留本次顺延调整（不因其他跳过补测标记而重建计划导致任务 ID 失效）
-    const plan = await loadSerializedPlan(item.plan.id, userId);
+    const plan = await loadSerializedPlan(item.plan.id, userId, parseLocale(req.body?.locale));
     res.json({ ok: true, itemId: item.id, dayIndex: nextDay, plan });
   }),
 );

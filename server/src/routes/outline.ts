@@ -5,6 +5,7 @@ import { prisma } from '../db';
 import { currentUserId, requireAuth } from '../middleware/auth';
 import { ApiError, wrap } from '../middleware/error';
 import { generateOutline } from '../services/ai/outline';
+import { parseLocale } from '../services/ai/locale';
 import { outlineToMarkdown } from '../services/outlineDoc';
 import { type ExtractResult, extractDocumentText } from '../services/ai/vision';
 import { type DocKind, detectDocKind, readDocText } from '../services/doc/read';
@@ -68,6 +69,7 @@ const bodySchema = z
     title: z.string().trim().max(60).optional(),
     fileName: z.string().trim().max(200).optional(),
     deckId: z.string().min(1).optional(),
+    locale: z.enum(['zh', 'en']).optional(),
   })
   .refine((value) => Boolean(value.text) !== Boolean(value.deckId), {
     message: 'text 与 deckId 只能给一个',
@@ -98,7 +100,8 @@ outlineRouter.post(
       sourceTitle = firstLine.replace(/^#{1,6}\s*/, '').trim().slice(0, 30) || '未命名提纲';
     }
 
-    const outline = await generateOutline(sourceTitle, sourceText, input.fileName);
+    const locale = parseLocale(input.locale);
+    const outline = await generateOutline(sourceTitle, sourceText, input.fileName, locale);
     res.json({ ...outline, markdown: outlineToMarkdown(outline.title, outline.sections) });
   }),
 );

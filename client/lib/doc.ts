@@ -8,11 +8,11 @@ export type ExportFormat = 'md' | 'docx' | 'pdf' | 'txt';
 
 // 与后端 export.ts 同步的五色语义色（来源：《AI 提示词模板 · 图解提纲》）
 export const POINT_TAG_COLORS: Record<string, string> = {
-  术语: '#1D4ED8',
-  要点: '#047857',
-  易错: '#B91C1C',
-  数字: '#5B21B6',
-  考点: '#B45309',
+  术语: '#5F7C5B',
+  要点: '#6F8A78',
+  易错: '#B5564B',
+  数字: '#9C8AA5',
+  考点: '#A98C4E',
 };
 
 export function splitPointTag(text: string): { tag: string | null; rest: string } {

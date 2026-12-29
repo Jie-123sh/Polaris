@@ -1,4 +1,5 @@
 import { api } from './api';
+import { t } from './i18n';
 
 interface ShareableCard {
   prompt: string;
@@ -22,32 +23,32 @@ export function splitSpoilerBody(body: string): { main: string; spoiler: string 
 
 export function buildCardShareDraft(card: ShareableCard, source?: string): { title: string; body: string } {
   const clean = card.prompt.replace(/\s+/g, ' ').trim();
-  const prefix = '【题目讨论】';
+  const prefix = t('【题目讨论】');
   const room = 80 - prefix.length - 1;
-  const snippet = clean.length > room ? `${clean.slice(0, room - 1)}…` : clean || '这道复习题';
+  const snippet = clean.length > room ? `${clean.slice(0, room - 1)}…` : clean || t('这道复习题');
   const title = `${prefix}${snippet}`;
 
-  const lines: string[] = [card.type === 'mc' ? '题型：选择题' : '题型：填空题'];
-  if (source) lines.push(`来自：${source}`);
-  lines.push('', '题目：', clean.slice(0, 1200));
+  const lines: string[] = [card.type === 'mc' ? t('题型：选择题') : t('题型：填空题')];
+  if (source) lines.push(t('来自：{0}', { 0: source }));
+  lines.push('', t('题目：'), clean.slice(0, 1200));
 
   if (card.type === 'mc' && card.options && card.options.length > 0) {
-    lines.push('', '选项：');
+    lines.push('', t('选项：'));
     card.options.slice(0, 8).forEach((opt, idx) => {
       lines.push(`${String.fromCharCode(65 + idx)}. ${opt}`);
     });
   }
 
-  lines.push('', '欢迎先在评论区讨论思路～参考答案已折叠在下方，看完再对答案。');
+  lines.push('', t('欢迎先在评论区讨论思路～参考答案已折叠在下方，看完再对答案。'));
 
   const spoilerLines: string[] = [];
   if (card.answer) {
-    spoilerLines.push(`参考答案：${card.answer.slice(0, 500)}`);
+    spoilerLines.push(t('参考答案：{0}', { 0: card.answer.slice(0, 500) }));
   }
   if (card.explanation) {
-    spoilerLines.push(`解析：${card.explanation.slice(0, 1200)}`);
+    spoilerLines.push(t('解析：{0}', { 0: card.explanation.slice(0, 1200) }));
   }
-  const spoilerPart = spoilerLines.length > 0 ? spoilerLines.join('\n') : '（这道题没有附带参考答案，欢迎大家在评论区给出思路）';
+  const spoilerPart = spoilerLines.length > 0 ? spoilerLines.join('\n') : t('（这道题没有附带参考答案，欢迎大家在评论区给出思路）');
 
   return {
     title,

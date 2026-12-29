@@ -23,6 +23,8 @@ type UserRow = {
   reviewCompareMask: boolean;
   reviewCheatsheetMask: boolean;
   reviewPodcastPause: boolean;
+  preferredLanguage: string;
+  uiPrefs: string;
 };
 
 /** 生成未占用的 8 位数字账号（1 亿个号段内随机，首 digit 不为 0） */
@@ -160,6 +162,15 @@ function parseReviewTypes(raw: string): string[] {
   }
 }
 
+function parseUiPrefs(raw: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(raw || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 function publicUser(user: UserRow) {
   return {
     id: user.id,
@@ -175,6 +186,8 @@ function publicUser(user: UserRow) {
     reviewCompareMask: user.reviewCompareMask,
     reviewCheatsheetMask: user.reviewCheatsheetMask,
     reviewPodcastPause: user.reviewPodcastPause,
+    preferredLanguage: user.preferredLanguage,
+    uiPrefs: parseUiPrefs(user.uiPrefs),
   };
 }
 
@@ -189,6 +202,8 @@ const profileSchema = z.object({
   reviewCompareMask: z.boolean().optional(),
   reviewCheatsheetMask: z.boolean().optional(),
   reviewPodcastPause: z.boolean().optional(),
+  preferredLanguage: z.enum(['zh', 'en']).optional(),
+  uiPrefs: z.record(z.string(), z.unknown()).optional(),
 });
 
 const passwordSchema = z.object({
@@ -211,6 +226,12 @@ authRouter.patch(
     if (input.reviewCompareMask !== undefined) data.reviewCompareMask = input.reviewCompareMask;
     if (input.reviewCheatsheetMask !== undefined) data.reviewCheatsheetMask = input.reviewCheatsheetMask;
     if (input.reviewPodcastPause !== undefined) data.reviewPodcastPause = input.reviewPodcastPause;
+    if (input.preferredLanguage !== undefined) data.preferredLanguage = input.preferredLanguage;
+    if (input.uiPrefs !== undefined) {
+      const serialized = JSON.stringify(input.uiPrefs);
+      if (serialized.length > 50_000) throw new ApiError(400, 'UI_PREFS_TOO_LARGE', '外观设置数据过大');
+      data.uiPrefs = serialized;
+    }
 
     const userId = currentUserId(req);
     const user = Object.keys(data).length

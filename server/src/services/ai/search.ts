@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { env } from '../../env';
-import { GENERAL_ASK_SYSTEM_PROMPT, SEARCH_SYSTEM_PROMPT, buildSearchPrompt } from './prompts';
+import { localeRule, type OutputLocale } from './locale';
+import { buildSearchPrompt, generalAskSystemPrompt, searchSystemPrompt } from './prompts';
 
 // 检索当前用户自己的材料：我的库提纲文档 + 卡组原文 + 题目。
 // 命中片段交给模型结合材料回答（标注出处）；没命中材料时也可由模型直接作答（scope = 'auto'）。
@@ -97,7 +98,8 @@ function snippetAround(text: string, terms: string[], width = 90): string {
 }
 
 /** 只搜当前用户自己的内容：提纲/资料文档（不含已保存的问答记录）+ 卡组原文 + 题目 */
-export async function retrieve(userId: string, query: string): Promise<SearchHit[]> {
+export async function retrieve(userId: string, query: string, locale: OutputLocale = 'zh'): Promise<SearchHit[]> {
+  const en = locale === 'en';
   const terms = tokenize(query);
   if (terms.length === 0) return [];
 
@@ -143,7 +145,7 @@ export async function retrieve(userId: string, query: string): Promise<SearchHit
         kind: 'material',
         documentId: null,
         deckId: deck.id,
-        label: `${deck.title} · 原文`,
+        label: `${deck.title} · ${en ? 'Original' : '原文'}`,
         snippet: snippetAround(deck.sourceText, terms),
         score: material.score,
       });
@@ -156,7 +158,7 @@ export async function retrieve(userId: string, query: string): Promise<SearchHit
           kind: 'card',
           documentId: null,
           deckId: deck.id,
-          label: `${deck.title} · 第 ${i + 1} 题`,
+          label: `${deck.title} · ${en ? `Q${i + 1}` : `第 ${i + 1} 题`}`,
           snippet: snippetAround(card.prompt, terms),
           score: cardScore.score + 1, // 题目更聚焦，给一点加成
         });
@@ -203,9 +205,10 @@ export async function searchMaterials(
   userId: string,
   query: string,
   scope: SearchScope = 'auto',
+  locale: OutputLocale = 'zh',
 ): Promise<SearchResult> {
   const startedAt = Date.now();
-  const hits = await retrieve(userId, query);
+  const hits = await retrieve(userId, query, locale);
 
   // 「只查我的材料」纯检索，不调用 AI
   if (scope === 'materials') {
@@ -224,10 +227,11 @@ export async function searchMaterials(
     try {
       if (hits.length > 0) {
         const parsed = await callModel(
-          SEARCH_SYSTEM_PROMPT,
+          searchSystemPrompt(locale) + localeRule(locale),
           buildSearchPrompt(
             query,
             hits.map((h) => ({ index: h.index, source: h.label, text: h.snippet })),
+            locale,
           ),
         );
         const valid = (parsed.used ?? []).filter((n) => hits.some((h) => h.index === n));
@@ -243,8 +247,10 @@ export async function searchMaterials(
       }
 
       const parsed = await callModel(
-        GENERAL_ASK_SYSTEM_PROMPT,
-        `用户问题：${query}\n请直接输出 JSON：{"answer":"回答正文"}`,
+        generalAskSystemPrompt(locale) + localeRule(locale),
+        locale === 'en'
+          ? `User question: ${query}\nWrite the answer in English. Output JSON only: {"answer":"Answer text"}`
+          : `用户问题：${query}\n请直接输出 JSON：{"answer":"回答正文"}`,
       );
       return {
         query,

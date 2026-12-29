@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { getLang, t } from './i18n';
 
 // 真机调试时把 EXPO_PUBLIC_API_URL 改成电脑的局域网 IP，例如 http://192.168.1.10:4000/api
 // Android 模拟器访问宿主机用 http://10.0.2.2:4000/api
@@ -76,7 +77,37 @@ export class ApiError extends Error {
 }
 
 // 普通接口 20 秒超时；AI 归纳/出题/拍照/搜索/计划生成较慢，放宽到 120 秒
-const AI_SLOW_PATH = /\/(outline|search|plan|solve)\b|\/(decks\/[^/]+\/generate|documents\/[^/]+\/practice)\b/;
+const AI_SLOW_PATH = /\/(outline|search|plan|solve)\b|\/(decks\/[^/]+\/generate|documents\/[^/]+\/(practice|derive|translate))\b/;
+
+// 英文界面下把后端返回的错误码转成英文提示，避免弹出中文错误消息
+const EN_ERRORS: Record<string, string> = {
+  VALIDATION_ERROR: 'Please check your input and try again',
+  UNAUTHORIZED: 'Please log in first',
+  INVALID_CREDENTIALS: 'Incorrect account or password',
+  EMAIL_TAKEN: 'This email is already registered — please log in',
+  USER_NOT_FOUND: 'Account not found',
+  DOCUMENT_NOT_FOUND: 'Document not found',
+  DECK_NOT_FOUND: 'Deck not found',
+  PLAN_ITEM_NOT_FOUND: 'Plan item not found',
+  TEXT_TOO_SHORT: 'The material is too short — add more content first',
+  GENERATION_FAILED: 'Generation failed — please try again',
+  SAME_LANGUAGE: 'This document is already in the target language',
+  TRANSLATE_FAILED: 'Translation is temporarily unavailable — please try again',
+  NOT_FOUND: 'Not found',
+  FORBIDDEN: 'You do not have permission to do this',
+};
+
+function serverErrorMessage(data: unknown, status: number): string {
+  const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
+  if (getLang() === 'en') {
+    const mapped = err?.code ? EN_ERRORS[err.code] : undefined;
+    if (mapped) return mapped;
+    // 没登记的英文消息直接沿用，中文消息则显示通用英文失败提示
+    if (err?.message && !/[\u4e00-\u9fff]/.test(err.message)) return err.message;
+    return `Request failed (${status})`;
+  }
+  return err?.message ?? t("请求失败（{0}）", { 0: status });
+}
 
 function timeoutFor(path: string): number {
   return AI_SLOW_PATH.test(path) ? 120_000 : 20_000;
@@ -89,7 +120,7 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Pro
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') {
-      throw new ApiError(0, `请求超时（超过 ${Math.round(ms / 1000)} 秒），服务器响应太慢或网络不佳，请稍后重试`);
+      throw new ApiError(0, t("请求超时（超过 {0} 秒），服务器响应太慢或网络不佳，请稍后重试", { 0: Math.round(ms / 1000) }));
     }
     throw e;
   } finally {
@@ -116,7 +147,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     );
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new ApiError(0, `连不上服务器（${API_BASE_URL}），检查后端是否启动、手机和电脑是否同一网络`);
+    throw new ApiError(0, t("连不上服务器（{0}），检查后端是否启动、手机和电脑是否同一网络", { 0: API_BASE_URL }));
   }
 
   if (response.status === 204) return undefined as T;
@@ -125,9 +156,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const data = text ? (JSON.parse(text) as unknown) : null;
 
   if (!response.ok) {
-    const message =
-      (data as { error?: { message?: string } } | null)?.error?.message ?? `请求失败（${response.status}）`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, serverErrorMessage(data, response.status));
   }
 
   return data as T;
@@ -150,27 +179,44 @@ async function uploadRequest<T>(path: string, form: FormData): Promise<T> {
     );
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new ApiError(0, `连不上服务器（${API_BASE_URL}），检查后端是否启动`);
+    throw new ApiError(0, t("连不上服务器（{0}），检查后端是否启动", { 0: API_BASE_URL }));
   }
 
   const text = await response.text();
   const data = text ? (JSON.parse(text) as unknown) : null;
 
   if (!response.ok) {
-    const message =
-      (data as { error?: { message?: string } } | null)?.error?.message ?? `请求失败（${response.status}）`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, serverErrorMessage(data, response.status));
   }
 
   return data as T;
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+  // GET 自动带 locale：文档/卡组/社区标题与内容按界面语言返回
+  get: <T>(path: string) => {
+    const sep = path.includes('?') ? '&' : '?';
+    const p = /[?&]locale=/.test(path) ? path : `${path}${sep}locale=${getLang()}`;
+    return request<T>(p);
+  },
+  // POST 统一带上当前界面语言 locale：后端据此决定 AI 生成内容的输出语言（不用的接口会自动忽略）
+  post: <T>(path: string, body?: unknown) => {
+    const payload =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? { locale: getLang(), ...(body as Record<string, unknown>) }
+        : body;
+    return request<T>(path, { method: 'POST', body: JSON.stringify(payload ?? {}) });
+  },
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
-  upload: <T>(path: string, form: FormData) => uploadRequest<T>(path, form),
+  upload: <T>(path: string, form: FormData) => {
+    try {
+      form.append('locale', getLang());
+    } catch {
+      /* FormData 不支持 append 时忽略 */
+    }
+    return uploadRequest<T>(path, form);
+  },
   /** 下载二进制文件（导出 docx/pdf 等）：带 JWT 返回原始 Response，由调用方取 blob */
   raw: async (path: string): Promise<Response> => {
     const token = await loadToken();
@@ -181,9 +227,14 @@ export const api = {
     );
     if (!response.ok) {
       const text = await response.text();
-      let message = `导出失败（${response.status}）`;
+      let message = t("导出失败（{0}）", { 0: response.status });
+      let parsed: unknown = null;
       try {
-        message = (JSON.parse(text) as { error?: { message?: string } })?.error?.message ?? message;
+        parsed = JSON.parse(text);
+        message =
+          getLang() === 'en'
+            ? serverErrorMessage(parsed, response.status)
+            : (parsed as { error?: { message?: string } })?.error?.message ?? message;
       } catch {
         /* 非 JSON 错误体用默认文案 */
       }

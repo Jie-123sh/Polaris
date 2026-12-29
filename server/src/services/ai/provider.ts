@@ -1,6 +1,7 @@
 import { env } from '../../env';
 import { fallbackGenerate } from './fallback';
-import { SYSTEM_PROMPT, buildPrompt } from './prompts';
+import { buildPrompt, cardSystemPrompt } from './prompts';
+import { localeRule } from './locale';
 import { aiResponseSchema, sanitizeCard, type DraftCard, type GenerateInput, type GenerateResult } from './types';
 
 // 只依赖 fetch，不引第三方 SDK：换供应商只改 AI_BASE_URL / AI_MODEL
@@ -52,8 +53,8 @@ async function callModel(input: GenerateInput): Promise<DraftCard[]> {
         model: env.ai.model,
         temperature: 0.4,
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: buildPrompt(input.sourceText, input.count, input.types) },
+          { role: 'system', content: cardSystemPrompt(input.locale) + localeRule(input.locale) },
+          { role: 'user', content: buildPrompt(input.sourceText, input.count, input.types, input.locale) },
         ],
         response_format: { type: 'json_object' },
       }),
