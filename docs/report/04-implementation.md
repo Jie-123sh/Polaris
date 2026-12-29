@@ -240,7 +240,7 @@ Each form has a prompt, a normaliser and a no-key fallback. The mind-map normali
 
 ### 4.3.15 Bilingual interface and in-place translation
 
-The client dictionary uses the Chinese source string as the key: `t()` in `client/lib/i18n.ts` looks the string up in `en.ts` (assembled from `en.part1.ts` and `en.part2.ts`, 828 lines together) and returns the key unchanged when no entry exists, so an untranslated string still reads as Chinese rather than breaking. The language is detected from the system locale on first launch, persisted in SecureStore or `localStorage`, and applied by `I18nProvider.tsx`, which remounts the root stack on switch so screens re-render with the new language; `LanguageToggle.tsx` sits on the sign-in screen and in settings. Changing the language also sends `preferredLanguage` to `PATCH /api/auth/profile` so signed-in responses agree with the interface.
+The client dictionary uses the Chinese source string as the key: `t()` in `client/lib/i18n.ts` looks the string up in `en.ts` (assembled from `en.part1.ts` and `en.part2.ts`, 841 lines together) and returns the key unchanged when no entry exists, so an untranslated string still reads as Chinese rather than breaking. The language is detected from the system locale on first launch, persisted in SecureStore or `localStorage`, and applied by `I18nProvider.tsx`, which remounts the root stack on switch so screens re-render with the new language; `LanguageToggle.tsx` sits on the sign-in screen and in settings. Changing the language also sends `preferredLanguage` to `PATCH /api/auth/profile` so signed-in responses agree with the interface.
 
 On the server, `titleL10n.ts` caches a translated title in `titleZh` / `titleEn` and chooses the title for the caller's `preferredLanguage` in library, plan and deck listings; `communityL10n.ts` localises question and answer text the same way; `deckL10n.ts` and the translate routes implement the in-place switch. `POST /api/documents/:id/translate` with `target: 'zh' | 'en'` returns the document unchanged when it is already in the target language; otherwise it translates title and body, stores the previous version in `altLanguage` / `altTitle` / `altContent` and swaps them, so calling it again switches back without creating a second outline. `POST /api/decks/:id/translate` does the same for a deck title and every card (`altPrompt`, `altOptions`, `altAnswer`, `altExplanation`), and `ai/locale.ts` passes the target language into generation prompts so questions are written in the language the student is studying in. Without a model the route returns the existing text rather than writing an empty translation.
 
@@ -250,7 +250,7 @@ On the server, `titleL10n.ts` caches a translated title in `titleZh` / `titleEn`
 
 ## 4.4 Important code components
 
-Table 4.1 lists the files that carry rules or shared behaviour, with line counts taken from the tree on 29 December 2026; helper files under 50 lines are grouped with the component they serve. Screens are covered in Section 3.2 and are not repeated here.
+Table 4.1 lists the files that carry rules or shared behaviour, with line counts (`wc -l`, taken from the tree on 29 December 2026); helper files under 50 lines are grouped with the component they serve. Screens are covered in Section 3.2 and are not repeated here.
 
 ### Table 4.1 — Key server components
 
@@ -308,15 +308,15 @@ Table 4.1 lists the files that carry rules or shared behaviour, with line counts
 | `client/lib/shareCard.ts` | 64 | One-tap share of a question to the community, with answer hidden from the preview |
 | `client/lib/lastResult.ts` | 13 | Hands the round result from the quiz screen to the result screen without a second request |
 | `client/lib/types.ts` | 309 | TypeScript shapes of API payloads used across screens |
-| `client/components/ui.tsx` | 693 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
-| `client/components/MarkdownBlocks.tsx` | 320 | Renders the diagrammatic outline blocks (lead, head, paragraph, table, cards, red box) |
-| `client/components/FolderIcon.tsx` | 500 | Shared subject-folder icon |
-| `client/components/SolveResultView.tsx` | 749 | Renders a solve result by content type: layered hints, steps and answer for questions, candidate picker for multiple questions, points and selectable self-test cards for notes |
-| `client/components/ImageCropper.tsx` | 295 | Four-corner drag crop over the chosen photo before upload, with confirm and full-image actions |
+| `client/components/ui.tsx` | 696 | `Screen`, `PageHeader`, `Button`, `Field`, `CardBox`, `Empty`, `Loading`, `ErrorText`, `Avatar`, `TopActions` |
+| `client/components/MarkdownBlocks.tsx` | 319 | Renders the diagrammatic outline blocks (lead, head, paragraph, table, cards, red box) |
+| `client/components/FolderIcon.tsx` | 499 | Shared subject-folder icon |
+| `client/components/SolveResultView.tsx` | 748 | Renders a solve result by content type: layered hints, steps and answer for questions, candidate picker for multiple questions, points and selectable self-test cards for notes |
+| `client/components/ImageCropper.tsx` | 294 | Four-corner drag crop over the chosen photo before upload, with confirm and full-image actions |
 | `client/lib/cropMath.ts` | 70 | Pure crop geometry: move and resize by corner, 6% minimum side, pixel crop mapping, upload downscaling bound |
-| `client/theme.ts` | 55 | Colour, spacing, radius and font-size tokens; no screen hard-codes values |
+| `client/theme.ts` | 54 | Colour, spacing, radius and font-size tokens; no screen hard-codes values |
 | `client/lib/i18n.ts` | 88 | `t()` lookup with Chinese source strings as keys, language detection, persistence and `applyLang()` |
-| `client/lib/en.ts` | 4 | English dictionary assembled from `en.part1.ts` (382) and `en.part2.ts` (442) |
+| `client/lib/en.ts` | 4 | English dictionary assembled from `en.part1.ts` (382) and `en.part2.ts` (459) |
 | `client/components/I18nProvider.tsx` | 69 | Language context; remounts the root stack on switch and syncs `preferredLanguage` |
 | `client/lib/customization.ts` | 171 | `uiPrefs` defaults, types and sanitiser for avatar, icons and pins |
 | `client/components/CustomizationProvider.tsx` | 255 | Loads and persists `uiPrefs` through `PATCH /auth/profile` |
@@ -325,8 +325,13 @@ Table 4.1 lists the files that carry rules or shared behaviour, with line counts
 | `client/components/ReviewPlanCard.tsx` | 472 | Three preset plan cards with steps and a start action |
 | `client/components/ReviewSession.tsx` | 521 | Chains preset steps (quiz, mind-map recall, masked comparison, podcast pause, Feynman self-rating) |
 | `client/components/MindMapView.tsx` | 287 | Vertical mind-map outline with collapse-to-recall |
-| `client/components/PodcastPlayer.tsx` | 253 | Two-voice script player with pause on host questions |
+| `client/components/PodcastPlayer.tsx` | 293 | Two-voice script player with pause on host questions and a draggable progress bar that seeks playback |
 | `client/components/VideoOverviewPlayer.tsx` | 244 | Slide-by-slide explainer view |
+| `client/lib/mindmapSvg.ts` | 245 | Pure mind-map parser and SVG layout used by the web view and vector export, plus collapsed-tree data for the native view |
+| `client/lib/folderIcons.ts` | 63 | Six warm folder-icon styles and the locally persisted per-subject icon preference |
+| `client/components/FolderIconPicker.tsx` | 147 | Modal that picks a folder-icon style after a long press |
+| `client/components/LanguageToggle.tsx` | 55 | Settings-screen segment that switches between Chinese and English |
+| `client/components/DeckIcon.tsx` | 51 | Deck icon rendered from the stored `DeckIconStyle` and palette id |
 
 Two implementation patterns repeat across the client and are worth naming. Every screen that fetches data keeps three explicit states — loading, error text, and content (often with an `Empty` branch) — using the shared components, so a failed request never leaves a blank page. The home screen and tabs use `useFocusEffect` rather than `useEffect` so returning from a practice round or an outline refreshes due counts and direction without a manual reload.
 
@@ -335,7 +340,7 @@ Two implementation patterns repeat across the client and are worth naming. Every
 ## 写作说明（给组内看，不进报告）
 
 - 核对基线（2026-12-29）：`server/package.json`、`client/package.json`、`client/app.json`；`server/src/index.ts`、`env.ts`、`db.ts`、`middleware/auth.ts`、`middleware/error.ts`、`lib/srs.ts`、全部 14 个路由文件、`services/ai/`（provider、types、fallback、prompts、outline、search、vision）、`services/doc/read.ts`、`services/export.ts`、`services/outlineDoc.ts`、`services/learner/`（bkt、engine、kc、planner）；`client/lib/api.ts`、`auth.tsx`、`doc.ts`、`outlineDoc.ts`、`shareCard.ts`、`lastResult.ts`、`components/ui.tsx`、`components/MarkdownBlocks.tsx`、`components/FolderIcon.tsx`、`theme.ts`、`app/(tabs)/index.tsx`、`app/quiz/[deckId]/index.tsx`、`result.tsx`、`app/library/new.tsx`；12-29 新增核对 `services/derive.ts`、`reviewPresets.ts`、`titleL10n.ts`、`deckL10n.ts`、`communityL10n.ts`、`lib/i18n.ts`、`lib/en.part1-2.ts`、`lib/customization.ts`、`components/StudyPackPanel.tsx`、`ReviewPlanCard.tsx`、`ReviewSession.tsx`、`MindMapView.tsx`、`PodcastPlayer.tsx`、`VideoOverviewPlayer.tsx`、`PersonalizeSheet.tsx`。运行环境版本为当机实测（Node 22.23.4 / npm 10.9.9）；Vitest 解析版本 2.1.9。
-- 表 4.1/4.2 于 2026-12-29 按当前源码重算（不含测试）：原 48 行中 30 行行数有变（最多 `tabs/index.tsx` 之外的大文件如 `prompts.ts` 148 → 314、`library.ts` 339 → 455、`ui.tsx` 323 → 693、`FolderIcon.tsx` 46 → 500），并补入 12-29 新增的 6 个服务端文件与 12 个客户端文件，两表共 66 行；若后续改动代码，定稿前再重算。
+- 表 4.1/4.2 于 2026-12-29 按当前源码重算（不含测试），当日 21:00 按 `48e4af7`（个人信息 / 设置页润色、背景图、头像同步、播客进度拖动）再校一次：`ui.tsx` 693 → 696、`PodcastPlayer.tsx` 253 → 293、`en.part2.ts` 442 → 459，并补入漏列的 5 个 ≥50 行客户端文件（`mindmapSvg.ts`、`folderIcons.ts`、`FolderIconPicker.tsx`、`LanguageToggle.tsx`、`DeckIcon.tsx`），两表 66 → 71 行；同次把 5 个无结尾换行的文件行数统一为 `wc -l` 口径（`MarkdownBlocks` 320 → 319、`FolderIcon` 500 → 499、`SolveResultView` 749 → 748、`ImageCropper` 295 → 294、`theme.ts` 55 → 54）；`AuthBackdrop.tsx`（19 行）等不足 50 行的辅助文件按规则并入所服务组件不单列。此前重算：原 48 行中 30 行行数有变（最多 `tabs/index.tsx` 之外的大文件如 `prompts.ts` 148 → 314、`library.ts` 339 → 455、`ui.tsx` 323 → 693、`FolderIcon.tsx` 46 → 500），并补入 12-29 新增的 6 个服务端文件与 12 个客户端文件，两表共 66 行；若后续改动代码，定稿前再重算。
 - 4.3.3 已如实写明客户端暂未传 `usedExplanation`（quality=4 分支目前只被单测覆盖）；若提交前补上该参数，需同步改这一句和第 5 节测试说明。
 - 4.3.1 的伪代码块和 4.3.4 的分支表可直接排版；若需要流程图，建议用 draw.io 画一张「材料 → 提纲 → 卡组 → 练习 → 方向」总图替换 4.3.1 的代码块，编号 4.1。
 - 未写任何未实测内容：性能（P95、冷启动）、可用性测试、APK 与真机表现仍留第 6 节；如后续测了，只回填第 6 节，不动本节。
