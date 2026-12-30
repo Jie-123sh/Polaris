@@ -1,8 +1,10 @@
 import { t } from "../lib/i18n";import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import VoiceMicButton from '../components/VoiceMicButton';
 import { Button, CardBox, ErrorText, Screen, Segment } from '../components/ui';
 import { api } from '../lib/api';
+import { useVoiceInput } from '../lib/voiceInput';
 import { exportMarkdown, searchToMarkdown } from '../lib/doc';
 import type { SearchResult } from '../lib/types';
 import { colors, fontSize, radius, spacing } from '../theme';
@@ -21,6 +23,15 @@ export default function SearchScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const startedRef = useRef(false);
+
+  // 语音提问：识别结果直接填进输入框，可修改后再点搜索 / 问 AI
+  const voice = useVoiceInput({
+    onTranscript: (text) => {
+      setQuery(text);
+      setError(null);
+    },
+    onPartial: (text) => setQuery(text)
+  });
 
   const run = async (text?: string, overrideScope?: Scope) => {
     const finalQuery = (text ?? query).trim();
@@ -114,13 +125,17 @@ export default function SearchScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder={scope === 'auto' ? t("搜材料关键词，或直接问 AI 一个问题…") : t("输入要搜的关键词…")}
+          placeholder={voice.listening ? t("正在聆听，请说话…") : scope === 'auto' ? t("搜材料关键词，或直接问 AI 一个问题…") : t("输入要搜的关键词…")}
           placeholderTextColor={colors.textMuted}
-          style={styles.input}
+          style={[styles.input, { flex: 1 }]}
           onSubmitEditing={() => run()}
           returnKeyType="search"
         />
+        <VoiceMicButton phase={voice.phase} onPress={voice.toggle} size={40} />
       </View>
+      {voice.error || voice.notice ? (
+        <Text style={[styles.voiceHint, voice.error ? styles.voiceError : null]}>{voice.error ?? voice.notice}</Text>
+      ) : null}
 
       <Button
         label={busy ? scope === 'auto' ? t("正在检索并思考…") : t("正在检索…") : scope === 'auto' ? t("搜索 / 问 AI") : t("搜索材料")}
@@ -213,7 +228,9 @@ const styles = StyleSheet.create({
   segmentActive: { backgroundColor: colors.primarySoft },
   segmentText: { fontSize: fontSize.caption, color: colors.textMuted, fontWeight: '600' },
   segmentTextActive: { color: colors.primary, fontWeight: '700' },
-  searchRow: { marginBottom: spacing.md },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  voiceHint: { marginTop: -spacing.sm, marginBottom: spacing.md, marginHorizontal: spacing.xs, fontSize: fontSize.caption, color: colors.primaryDeep, lineHeight: 18 },
+  voiceError: { color: colors.danger },
   input: {
     minHeight: 48,
     borderRadius: radius.md,
