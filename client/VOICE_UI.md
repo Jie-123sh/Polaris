@@ -50,6 +50,7 @@ Web Speech API 在 Expo Go 里不可用，原生端走「录音 → 上传转写
   - 拒绝麦克风权限时显示权限被拒提示（Playwright 实测）
   - 授予麦克风并模拟设备时进入「正在聆听，请说话…」，按钮变为停止键，再点停止可退出（Playwright 实测）
   - 提纲详情显示「朗读提纲」条；点播放进入「正在朗读 第 1 / 2 段」，点倍速到 `1.25x` 并从当前段重播，点暂停显示「已暂停 · 点播放从当前段继续」（Playwright 实测）
+  - Web 生产构建通过：`npx tsc --noEmit` exit 0，`npx expo export --platform web` 成功生成单文件 bundle（2026-12-30 复检）
 - Expo Go / 原生：
   - `npx tsc --noEmit` 通过（2026-12-30 复检）；本轮未做 Android 真机实测
   - 真机麦克风权限与录音转写依赖后端 `/api/voice/transcribe`，后端尚未接入，真机实测由陈奕闽在语音服务合并后补充
