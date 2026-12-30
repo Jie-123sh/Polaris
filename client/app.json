@@ -25,7 +25,9 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-file-system"
+      "expo-file-system",
+      "expo-audio",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false
