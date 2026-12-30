@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import MarkdownBlocks from '../../components/MarkdownBlocks';
 import MindMapView from '../../components/MindMapView';
 import PodcastPlayer from '../../components/PodcastPlayer';
+import ReadAloudBar from '../../components/ReadAloudBar';
 import StudyPackPanel from '../../components/StudyPackPanel';
 import VideoOverviewPlayer from '../../components/VideoOverviewPlayer';
 import { Button, ErrorText, Loading, Screen } from '../../components/ui';
@@ -300,6 +301,12 @@ export default function DocumentDetailScreen() {
               {hideBoldOn ? t("✓ 加粗关键词已遮住（默背模式）") : t("隐藏加粗关键词默背")}
             </Text>
           </Pressable>
+        </View> :
+      null}
+
+      {doc.kind !== 'mindmap' && doc.kind !== 'podcast' ?
+      <View style={{ marginBottom: spacing.md }}>
+          <ReadAloudBar markdown={doc.content} />
         </View> :
       null}
 

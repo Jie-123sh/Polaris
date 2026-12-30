@@ -7,7 +7,9 @@ import PersonalizeSheet from '../../components/PersonalizeSheet';
 import { useCustomization } from '../../components/CustomizationProvider';
 import ReviewPlanCard from '../../components/ReviewPlanCard';
 import StudyPackPanel from '../../components/StudyPackPanel';
+import VoiceMicButton from '../../components/VoiceMicButton';
 import { Button, Chip, Empty, ErrorText, Loading, Screen } from '../../components/ui';
+import { useVoiceInput } from '../../lib/voiceInput';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import type { DeckSummary, DocumentSummary, FocusPlan, Stats, StudyPlanResponse } from '../../lib/types';
@@ -36,6 +38,15 @@ export default function HomeScreen() {
   const [plan, setPlan] = useState<StudyPlanResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // 语音搜索 / 答疑：说完自动带进搜索页，和手动输入走同一条链路
+  const voice = useVoiceInput({
+    onTranscript: (text) => {
+      setSearchInput(text);
+      router.push({ pathname: '/search', params: { q: text } });
+    },
+    onPartial: (text) => setSearchInput(text)
+  });
 
   const load = useCallback(async () => {
     try {
@@ -220,22 +231,28 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      <View style={styles.searchBar}>
-        <Pressable onPress={goSearch} hitSlop={8}>
-          <Ionicons name="search" size={17} color={colors.textMuted} />
-        </Pressable>
-        <TextInput
-          value={searchInput}
-          onChangeText={setSearchInput}
-          placeholder={t("搜我的材料，或直接问 AI 问题…")}
-          placeholderTextColor={colors.textMuted}
-          style={styles.searchInput}
-          onSubmitEditing={goSearch}
-          returnKeyType="search"
-        />
-        <Pressable onPress={goSearch} hitSlop={8} accessibilityLabel={t("搜索")}>
-          <Ionicons name="arrow-forward-circle" size={24} color={colors.primary} />
-        </Pressable>
+      <View style={styles.searchWrap}>
+        <View style={styles.searchBar}>
+          <Pressable onPress={goSearch} hitSlop={8}>
+            <Ionicons name="search" size={17} color={colors.textMuted} />
+          </Pressable>
+          <TextInput
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder={voice.listening ? t("正在聆听，请说话…") : t("搜我的材料，或直接问 AI 问题…")}
+            placeholderTextColor={colors.textMuted}
+            style={styles.searchInput}
+            onSubmitEditing={goSearch}
+            returnKeyType="search"
+          />
+          <VoiceMicButton phase={voice.phase} onPress={voice.toggle} />
+          <Pressable onPress={goSearch} hitSlop={8} accessibilityLabel={t("搜索")}>
+            <Ionicons name="arrow-forward-circle" size={24} color={colors.primary} />
+          </Pressable>
+        </View>
+        {voice.error || voice.notice ? (
+          <Text style={[styles.voiceHint, voice.error ? styles.voiceError : null]}>{voice.error ?? voice.notice}</Text>
+        ) : null}
       </View>
 
       <View style={styles.quickRow}>
@@ -444,6 +461,7 @@ const styles = StyleSheet.create({
   },
   heroPillValue: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
   heroPillLabel: { marginTop: 2, fontSize: 11, color: 'rgba(255,255,255,0.82)' },
+  searchWrap: { marginBottom: spacing.md },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -455,10 +473,12 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.lg,
     paddingRight: 10,
     height: 46,
-    marginBottom: spacing.md,
+    marginBottom: 0,
     boxShadow: '0 1px 2px rgba(92, 78, 52, 0.05)'
   },
   searchInput: { flex: 1, fontSize: fontSize.body, color: colors.text, height: '100%', outlineStyle: 'none' } as never,
+  voiceHint: { marginTop: 6, marginHorizontal: spacing.xs, fontSize: 12, color: colors.primaryDeep, lineHeight: 17 },
+  voiceError: { color: colors.danger },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   metricLabel: { fontSize: fontSize.caption, color: colors.textMuted },
   metricInline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
